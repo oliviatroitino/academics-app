@@ -1,0 +1,93 @@
+# Academics app — plan
+
+Source: the "What's here and what isn't yet" section of `README.md`, plus
+gaps found reading the code (December 2026). Tick boxes as you go.
+
+## Step 0 — Run it once (about 10 minutes)
+
+- [x] `npm run tauri dev` (first Rust build: about 3 to 5 minutes)
+- [x] Paste your Blackboard calendar link, Save, then Sync now
+- [x] Confirm events appear and a "due today" notification fires (if anything is due)
+
+## Step 1 — Check the parser against your real feed (about 15 to 30 minutes)
+
+`src/ics-parser.ts` has never seen a real Blackboard feed. Course names are
+guessed from `"Item - COURSE"` in SUMMARY (`guessCourseName`).
+
+- [x] Save one real feed to a local file **outside git** (the link is a password)
+- [x] Look at 3 to 5 events: which field holds the course name? SUMMARY, DESCRIPTION, CATEGORIES?
+- [x] Update `guessCourseName` to match what you see
+- [x] Check `DTSTART` format: if it has `TZID=...`, confirm times show correctly
+      (TZID is currently ignored and read as local time)
+- [x] Delete the saved feed file when done
+
+## Step 2 — Small fixes found in the code (about 1 hour total)
+
+- [x] **Overdue items vanish.** `renderAssignments` (`src/main.ts`) hides
+      everything before today, so a missed deadline from yesterday is not shown.
+      Done: shows the last 7 days (`OVERDUE_DAYS` in `src/main.ts`).
+- [x] **Events are lost on restart.** Synced events live only in memory. Either
+      sync on startup, or cache the last sync in the config file.
+- [x] **"Done" button on each deadline.** Done items are struck through, skip notifications,
+      and are saved in `done_event_ids` in the config file.
+- [x] **Done items move to a collapsed "Past deadlines" section** (with Undo).
+- [x] **Courses don't link to events.** The feed has no course name (checked Dec 2026),
+      only the gradebook item id in each UID. Done: "Match with Blackboard" signs in once
+      in a second window, reads your courses and their gradebook items from Blackboard's
+      REST API, and matches on that id. Professor shown on deadlines; click a course to filter.
+- [x] **Sign-in is required to open the app** (sign-in screen, Sign out in the header).
+      Courses are refreshed from Blackboard each time you enter.
+- [x] **Past courses hidden by default.** Current = course code starts with this academic
+      year (e.g. "2026-27_"); "Show past courses" lists the rest.
+- [x] **Fix the current/past split by hand.** "⋯" menu on each course: Hide course moves
+      it to past courses, Show course moves it to the main list. Choices that differ from
+      the automatic split are saved in `hidden_course_ids` / `shown_course_ids`.
+
+## Step 3 — Automatic sync and reminders (about half a day)
+
+Sync runs on launch and every 30 minutes; "Sync now" still works.
+
+- [x] Sync once on app launch
+- [x] Sync on a timer while the app is open: every 30 minutes (`SYNC_EVERY_MINUTES`)
+- [x] Avoid repeat notifications: sent reminders saved in `notified_keys`
+- [x] Reminder the day before a deadline, as well as on the day
+- [x] Keep running in the menu bar / system tray when the window is closed, with
+      "Start at login" (tray menu). Sync and reminders run even when signed out of Blackboard.
+
+## Step 4 — Auto-fill course topics and professors (several days)
+
+Each course's Blackboard "Contenido" page has "Profesores del curso" and a
+"Contenido del curso" list with per-topic descriptions. Plan: a Blackboard
+sign-in window inside the app (sign in once, like a browser) that reads those pages.
+
+- [x] Research: cookies are shared; Rust reads them with `cookies_for_url` (done for course matching)
+- [x] Add a "Sign in to Blackboard" window on the Rust side (`blackboard_open_sign_in` in `lib.rs`)
+- [ ] Find the URL pattern for a course's "Contenido" page
+- [ ] Extract professor names and the topic list (`Topic` struct already exists in `lib.rs`)
+- [ ] Save into `config.courses`, and show topics in the Courses panel
+- [x] Handle an expired login (ask to sign in again): goes back to the sign-in screen
+
+## Step 5 — Windows, Android and iOS
+
+Tauri builds all of these from the same code. Windows is close; phones need
+two pieces reworked.
+
+### Windows (a few hours)
+
+- [ ] Build on a Windows PC, or set up GitHub Actions to build the Windows installer
+- [ ] Test sign-in window, cookie reading, notifications and the system tray icon
+- [ ] Test "Start at login" (uses the Windows registry instead of a Launch Agent)
+
+### Android and iOS (about 2 to 3 days)
+
+- [ ] **Sign-in (1 to 2 days).** Phones can't open a second window, and Tauri's
+      `cookies_for_url` is unsupported on Android. Research another way to get a
+      Blackboard session (e.g. sign in inside the main view, or an in-app browser
+      plugin). Design it together with Step 4, which also needs the session.
+- [ ] **Reminders (about half a day).** Phones stop background timers. At each sync,
+      schedule "due tomorrow" / "due today" notifications with the phone instead,
+      and cancel them when a deadline is marked Done.
+- [ ] Hide desktop-only parts on phones (tray, Start at login, Sign out position)
+- [ ] Android: install Android Studio, run `npm run tauri android init`, test on a phone
+- [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
+      installs for 7 days at a time; a paid developer account ($99/year) avoids that.

@@ -1,0 +1,357 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+  --bg: #f5f5f7;
+  --card-bg: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --border: #e2e2e6;
+  --accent: #0071e3;
+  --overdue: #d70015;
+  --today: #ff9500;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --card-bg: #2c2c2e;
+    --text: #f5f5f7;
+    --muted: #a1a1a6;
+    --border: #3a3a3c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+header {
+  margin-bottom: 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+input[type="url"],
+input[type="text"] {
+  flex: 1;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+button {
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: white;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+button:hover {
+  opacity: 0.9;
+}
+
+.assignments-list {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.assignment {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.assignment .title {
+  font-weight: 500;
+}
+
+.assignment .course {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.assignment .due {
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.assignment.overdue .due {
+  color: var(--overdue);
+  font-weight: 600;
+}
+
+.assignment.today .due {
+  color: var(--today);
+  font-weight: 600;
+}
+
+.assignment .right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.assignment .done-button {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.assignment.done .title,
+.assignment.done .due {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.assignment.done {
+  opacity: 0.6;
+}
+
+.course-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.courses-list {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.course-entry {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+
+.course-entry {
+  cursor: pointer;
+}
+
+.course-entry:hover {
+  border-color: var(--muted);
+}
+
+.course-entry.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.course-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.course-entry .name {
+  font-weight: 500;
+}
+
+.course-entry .count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.course-entry .professor-input {
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.filter-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.link-button {
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.past-deadlines {
+  margin-top: 0.5rem;
+}
+
+.past-deadlines summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0.3rem 0;
+}
+
+.past-deadlines .assignment {
+  margin-top: 0.5rem;
+}
+
+.course-entry .professor {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.sign-in-gate {
+  max-width: 480px;
+  margin: 3rem auto;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.course-group-toggle {
+  align-self: flex-start;
+}
+
+.course-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.course-menu-wrapper {
+  position: relative;
+}
+
+.course-menu-button {
+  background: transparent;
+  color: var(--muted);
+  padding: 0 0.35rem;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.course-menu-button:hover {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.course-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  margin-top: 0.2rem;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  padding: 0.25rem;
+  white-space: nowrap;
+}
+
+.course-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.course-menu button:hover {
+  background: var(--bg);
+}
+
+.course-entry.past-course {
+  opacity: 0.65;
+}
+
+.header-links {
+  display: flex;
+  gap: 1rem;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.card-header h2 {
+  margin-bottom: 0;
+}
+
+.sync-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
