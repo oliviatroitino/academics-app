@@ -25,6 +25,14 @@ interface Course {
   code: string | null;
   /** Blackboard availability: "Yes", "No", "Disabled" or "Term". */
   available: string | null;
+  /** Professor names from Blackboard; `professor`, if set, overrides them. */
+  instructors: string[];
+}
+
+/** As returned by the `blackboard_course_details` command. */
+interface CourseDetails {
+  instructors: string[];
+  topics: Topic[];
 }
 
 /** One course as returned by the `blackboard_courses` command. */
@@ -69,6 +77,10 @@ const OVERDUE_DAYS = 7;
 let matching = false;
 /** Whether past courses are listed under the current ones. */
 let showPastCourses = false;
+/** Courses whose professors/topics were fetched since the app started. */
+const detailsLoaded = new Set<string>();
+/** Courses whose Topics list is expanded (kept across re-renders). */
+const topicsOpen = new Set<string>();
 
 const DEFAULT_BLACKBOARD_URL = "https://ucjc.blackboard.com";
 /** How often the calendar is synced while the app is open and signed in. */
@@ -289,6 +301,7 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       name: c.name,
       professor: old?.professor ?? null,
       topics: old?.topics ?? [],
+      instructors: old?.instructors ?? [],
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
@@ -298,6 +311,38 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
 
 /** Fetches your courses from Blackboard and matches deadlines to them.
  *  If the Blackboard session has ended, goes back to the sign-in screen. */
+/** The professor to show: your own text if you typed one, else Blackboard's. */
+function professorFor(course: Course): string | null {
+  return course.professor ?? (course.instructors.length > 0 ? course.instructors.join(", ") : null);
+}
+
+/** Fetches professors and topics from Blackboard for the given courses, once
+ *  per app start each, three at a time. Failures leave the old values. */
+async function loadCourseDetails(courses: Course[]): Promise<void> {
+  const queue = courses.filter((c) => !detailsLoaded.has(c.id));
+  if (queue.length === 0) return;
+  for (const c of queue) detailsLoaded.add(c.id);
+
+  const worker = async () => {
+    for (let course = queue.shift(); course; course = queue.shift()) {
+      try {
+        const details = await invoke<CourseDetails>("blackboard_course_details", {
+          baseUrl: blackboardBase(),
+          courseId: course.id,
+        });
+        course.instructors = details.instructors;
+        course.topics = details.topics;
+      } catch (err) {
+        detailsLoaded.delete(course.id); // try again next time
+        if (String(err) === "NOT_SIGNED_IN") return;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  await saveConfig();
+  renderAll();
+}
+
 async function matchCourses(): Promise<void> {
   if (matching) return;
   matching = true;
@@ -308,6 +353,7 @@ async function matchCourses(): Promise<void> {
     applyBlackboardCourses(fetched);
     await saveConfig();
     renderAll();
+    void loadCourseDetails(config.courses.filter(isShown));
     const left = unmatchedCount();
     matchStatus.textContent =
       left > 0 ? `${left} deadline${left === 1 ? "" : "s"} couldn't be matched to a course.` : "";
@@ -374,7 +420,8 @@ function renderAssignmentRow(event: CalendarEvent): HTMLDivElement {
   if (course) {
     const courseLine = document.createElement("div");
     courseLine.className = "course";
-    courseLine.textContent = course.professor ? `${course.name} · ${course.professor}` : course.name;
+    const prof = professorFor(course);
+    courseLine.textContent = prof ? `${course.name} · ${prof}` : course.name;
     left.appendChild(courseLine);
   }
 
@@ -507,6 +554,7 @@ async function setShown(course: Course, shown: boolean): Promise<void> {
   if (!shown && selectedCourseId === course.id) selectedCourseId = null;
   await saveConfig();
   renderAll();
+  if (shown) void loadCourseDetails([course]);
 }
 
 /** Closes any open "⋯" course menu. */
@@ -575,22 +623,56 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   header.append(name, headerRight);
   entry.appendChild(header);
 
-  // Professor is edited in place; saved when you leave the field or press Enter.
+  // Professor comes from Blackboard; you can overwrite it here. Saved when you
+  // leave the field or press Enter. Emptying it (or typing Blackboard's names
+  // back) returns to Blackboard's value.
   const professor = document.createElement("input");
   professor.type = "text";
   professor.className = "professor-input";
   professor.placeholder = "Add professor";
-  professor.value = course.professor ?? "";
+  professor.value = professorFor(course) ?? "";
   professor.addEventListener("click", (e) => e.stopPropagation());
   professor.addEventListener("keydown", (e) => {
     if (e.key === "Enter") professor.blur();
   });
   professor.addEventListener("change", async () => {
-    course.professor = professor.value.trim() || null;
+    const typed = professor.value.trim();
+    course.professor = typed === "" || typed === course.instructors.join(", ") ? null : typed;
     await saveConfig();
-    renderAssignments();
+    renderAll();
   });
   entry.appendChild(professor);
+
+  if (course.topics.length > 0) {
+    const topics = document.createElement("details");
+    topics.className = "topics";
+    topics.open = topicsOpen.has(course.id);
+    topics.addEventListener("click", (e) => e.stopPropagation()); // don't filter
+    topics.addEventListener("toggle", () => {
+      if (topics.open) topicsOpen.add(course.id);
+      else topicsOpen.delete(course.id);
+    });
+    const summary = document.createElement("summary");
+    summary.textContent = `Topics (${course.topics.length})`;
+    topics.appendChild(summary);
+    const list = document.createElement("ol");
+    for (const topic of course.topics) {
+      const item = document.createElement("li");
+      const title = document.createElement("div");
+      title.className = "topic-title";
+      title.textContent = topic.title;
+      item.appendChild(title);
+      if (topic.description) {
+        const description = document.createElement("div");
+        description.className = "topic-description";
+        description.textContent = topic.description;
+        item.appendChild(description);
+      }
+      list.appendChild(item);
+    }
+    topics.appendChild(list);
+    entry.appendChild(topics);
+  }
   return entry;
 }
 

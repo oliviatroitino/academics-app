@@ -54,18 +54,19 @@ Sync runs on launch and every 30 minutes; "Sync now" still works.
 - [x] Keep running in the menu bar / system tray when the window is closed, with
       "Start at login" (tray menu). Sync and reminders run even when signed out of Blackboard.
 
-## Step 4 — Auto-fill course topics and professors (several days)
+## Step 4 — Auto-fill course topics and professors (about 1 day)
 
-Each course's Blackboard "Contenido" page has "Profesores del curso" and a
-"Contenido del curso" list with per-topic descriptions. Plan: a Blackboard
-sign-in window inside the app (sign in once, like a browser) that reads those pages.
+Done through Blackboard's REST API rather than reading the "Contenido" web
+pages: students can read `/courses/{id}/users?role=Instructor` and
+`/courses/{id}/contents` (checked Dec 2026).
 
 - [x] Research: cookies are shared; Rust reads them with `cookies_for_url` (done for course matching)
 - [x] Add a "Sign in to Blackboard" window on the Rust side (`blackboard_open_sign_in` in `lib.rs`)
-- [ ] Find the URL pattern for a course's "Contenido" page
-- [ ] Extract professor names and the topic list (`Topic` struct already exists in `lib.rs`)
-- [ ] Save into `config.courses`, and show topics in the Courses panel
+- [x] Professors from the course's Instructor role; your own text in the box overrides them
+- [x] Topics: items of the "Contenido…" folder if there is one, else the course's top-level items
+- [x] Save into `config.courses`, and show a collapsible "Topics (N)" list in the Courses panel
 - [x] Handle an expired login (ask to sign in again): goes back to the sign-in screen
+- [x] Checked the topic lists and professors against the real courses (Dec 2026)
 
 ## Step 5 — Windows, Android and iOS
 
