@@ -118,5 +118,13 @@ two pieces reworked.
       `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the
       login page's host from the first manual sign-in, or derive it from the
       Blackboard address the user enters; test against other universities' pages.
+- [ ] **"Updates" section, like Blackboard's Activity tab.** A feed of what's new
+      across your courses. By default it shows **announcements** and **grades**
+      (new or updated). A toggle, **"Added"**, also shows **new course content**
+      that professors add; off by default.
+      Ideas to check first (students' access not verified): announcements via
+      `/courses/{id}/announcements`, your grades via the gradebook API, new content
+      from the `created` dates in `/courses/{id}/contents`. Possibly notifications
+      for new grades/announcements, reusing the reminder system.
 - [ ] **Mac download.** Releases only have Windows installers; add a macOS job to
       the GitHub Actions build (unsigned, so it needs right-click → Open the first time).
