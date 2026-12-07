@@ -110,3 +110,13 @@ two pieces reworked.
 - [x] A kept colour per course, on deadlines and course cards
 - [x] Larger window, two columns on wide windows, spacing and dark mode
 - [x] One-colour menu-bar icon (Mac) and a new app icon in every size
+
+## Back burner
+
+- [ ] **Automatic sign-in for any university, not just UCJC.** The fill-in is
+      limited to `ucjc.blackboard.com` / `ucjc.edu` (`UNIVERSITY_DOMAIN` in
+      `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the
+      login page's host from the first manual sign-in, or derive it from the
+      Blackboard address the user enters; test against other universities' pages.
+- [ ] **Mac download.** Releases only have Windows installers; add a macOS job to
+      the GitHub Actions build (unsigned, so it needs right-click → Open the first time).
