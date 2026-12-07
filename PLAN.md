@@ -75,7 +75,9 @@ two pieces reworked.
 
 ### Windows (a few hours)
 
-- [ ] Build on a Windows PC, or set up GitHub Actions to build the Windows installer
+- [x] GitHub Actions builds the Windows installers (`.github/workflows/windows-build.yml`):
+      on version tags into a draft GitHub Release, or on demand as a download
+- [ ] Install on a Windows PC (the `.exe` setup or the `.msi`)
 - [ ] Test sign-in window, cookie reading, notifications and the system tray icon
 - [ ] Test "Start at login" (uses the Windows registry instead of a Launch Agent)
 
