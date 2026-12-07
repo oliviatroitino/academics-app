@@ -1,14 +1,20 @@
+/* --- Colours and base ------------------------------------------------------ */
+
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
   color-scheme: light dark;
   --bg: #f5f5f7;
   --card-bg: #ffffff;
   --text: #1d1d1f;
   --muted: #6e6e73;
   --border: #e2e2e6;
+  --hover: #f0f0f3;
   --accent: #0071e3;
   --overdue: #d70015;
-  --today: #ff9500;
+  --today: #c76a00;
+  --radius: 12px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,11 +24,19 @@
     --text: #f5f5f7;
     --muted: #a1a1a6;
     --border: #3a3a3c;
+    --hover: #343437;
+    --accent: #0a84ff;
+    --overdue: #ff453a;
+    --today: #ff9f0a;
   }
 }
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -32,50 +46,112 @@ body {
 }
 
 .container {
-  max-width: 720px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
+  padding: 1.75rem 1.75rem 3rem;
 }
 
-header {
+/* --- Header ---------------------------------------------------------------- */
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: 1.7rem;
+  letter-spacing: -0.01em;
 }
 
 .subtitle {
-  margin: 0.2rem 0 0;
+  margin: 0.15rem 0 0;
   color: var(--muted);
 }
+
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding-top: 0.35rem;
+}
+
+.language-select {
+  padding: 0.25rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* --- Cards and layout ------------------------------------------------------ */
 
 .card {
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius);
+  padding: 1.25rem 1.4rem 1.4rem;
   margin-bottom: 1.25rem;
 }
 
 .card h2 {
-  margin-top: 0;
-  font-size: 1.05rem;
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+}
+
+/* Upcoming and Courses side by side on wide windows. */
+.columns {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.columns > .card {
+  margin-bottom: 0;
+}
+
+@media (min-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.sign-in-gate {
+  max-width: 500px;
+  margin: 3rem auto;
 }
 
 .hint {
   color: var(--muted);
   font-size: 0.85rem;
-  line-height: 1.4;
+  line-height: 1.45;
+  margin: 0.3rem 0;
+}
+
+.hint:empty {
+  display: none;
 }
 
 .row {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  margin-top: 0.6rem;
+  margin-top: 0.75rem;
 }
+
+/* --- Controls -------------------------------------------------------------- */
 
 input[type="url"],
 input[type="text"] {
@@ -89,7 +165,7 @@ input[type="text"] {
 }
 
 button {
-  padding: 0.5rem 0.9rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 8px;
   border: none;
   background: var(--accent);
@@ -102,20 +178,68 @@ button:hover {
   opacity: 0.9;
 }
 
+.link-button {
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  font-size: 0.85rem;
+}
+
+.sync-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.sync-line .hint {
+  margin: 0;
+}
+
+/* --- Deadlines ------------------------------------------------------------- */
+
 .assignments-list {
-  margin-top: 0.75rem;
+  margin-top: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
+}
+
+.group-heading {
+  margin: 0.9rem 0 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.group-heading:first-child,
+.filter-banner + .group-heading {
+  margin-top: 0.3rem;
+}
+
+.group-heading.group-overdue {
+  color: var(--overdue);
+}
+
+.group-heading.group-today {
+  color: var(--today);
 }
 
 .assignment {
+  --course-color: var(--border);
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 1rem;
-  padding: 0.6rem 0.75rem;
+  padding: 0.65rem 0.85rem;
   border: 1px solid var(--border);
+  border-left: 4px solid var(--course-color);
   border-radius: 8px;
+}
+
+.assignment .left {
+  min-width: 0;
 }
 
 .assignment .title {
@@ -123,8 +247,28 @@ button:hover {
 }
 
 .assignment .course {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   color: var(--muted);
   font-size: 0.8rem;
+  margin-top: 0.1rem;
+}
+
+.course-dot {
+  flex: none;
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--course-color);
+}
+
+.assignment .right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
 }
 
 .assignment .due {
@@ -143,18 +287,16 @@ button:hover {
   font-weight: 600;
 }
 
-.assignment .right {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 .assignment .done-button {
-  padding: 0.2rem 0.6rem;
+  padding: 0.2rem 0.65rem;
   font-size: 0.8rem;
   background: transparent;
   color: var(--accent);
   border: 1px solid var(--border);
+}
+
+.assignment.done {
+  opacity: 0.6;
 }
 
 .assignment.done .title,
@@ -163,41 +305,65 @@ button:hover {
   color: var(--muted);
 }
 
-.assignment.done {
-  opacity: 0.6;
+.filter-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
-.course-form {
+.filter-banner > span {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }
+
+.past-deadlines {
+  margin-top: 0.75rem;
+}
+
+.past-deadlines summary,
+.topics summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0.3rem 0;
+}
+
+.past-deadlines .assignment {
+  margin-top: 0.45rem;
+}
+
+/* --- Courses --------------------------------------------------------------- */
 
 .courses-list {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 
 .course-entry {
+  --course-color: var(--border);
   border: 1px solid var(--border);
+  border-left: 4px solid var(--course-color);
   border-radius: 8px;
-  padding: 0.6rem 0.75rem;
-}
-
-.course-entry {
+  padding: 0.65rem 0.85rem;
   cursor: pointer;
 }
 
 .course-entry:hover {
-  border-color: var(--muted);
+  background: var(--hover);
 }
 
 .course-entry.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--course-color);
+  box-shadow: 0 0 0 1px var(--course-color);
+}
+
+.course-entry.past-course {
+  opacity: 0.65;
 }
 
 .course-header {
@@ -209,6 +375,13 @@ button:hover {
 
 .course-entry .name {
   font-weight: 500;
+  font-size: 0.92rem;
+}
+
+.course-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .course-entry .count {
@@ -219,72 +392,17 @@ button:hover {
 
 .course-entry .professor-input {
   width: 100%;
-  margin-top: 0.4rem;
+  margin-top: 0.45rem;
   padding: 0.3rem 0.5rem;
   font-size: 0.85rem;
 }
 
-.filter-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.link-button {
-  background: transparent;
-  color: var(--accent);
-  padding: 0;
-  font-size: 0.85rem;
-}
-
-.past-deadlines {
-  margin-top: 0.5rem;
-}
-
-.past-deadlines summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.85rem;
-  padding: 0.3rem 0;
-}
-
-.past-deadlines .assignment {
-  margin-top: 0.5rem;
-}
-
-.course-entry .professor {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.app-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.sign-in-gate {
-  max-width: 480px;
-  margin: 3rem auto;
-}
-
-[hidden] {
-  display: none !important;
-}
-
 .course-group-toggle {
   align-self: flex-start;
+  margin-top: 0.2rem;
 }
 
-.course-header-right {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
+/* The "⋯" menu on each course. */
 .course-menu-wrapper {
   position: relative;
 }
@@ -327,44 +445,13 @@ button:hover {
 }
 
 .course-menu button:hover {
-  background: var(--bg);
+  background: var(--hover);
 }
 
-.course-entry.past-course {
-  opacity: 0.65;
-}
-
-.header-links {
-  display: flex;
-  gap: 1rem;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-}
-
-.card-header h2 {
-  margin-bottom: 0;
-}
-
-.sync-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
+/* Topics list inside a course. */
 .topics {
-  margin-top: 0.5rem;
+  margin-top: 0.45rem;
   cursor: default;
-}
-
-.topics summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 
 .topics ol {
@@ -372,11 +459,11 @@ button:hover {
   padding-left: 1.4rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .topic-title {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
 }
 

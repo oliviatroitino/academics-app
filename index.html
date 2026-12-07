@@ -8,26 +8,29 @@
     <script type="module" src="/src/main.ts" defer></script>
   </head>
 
+  <!-- Visible text is filled in by src/i18n.ts (English or Spanish):
+       data-i18n sets the text, data-i18n-placeholder / data-i18n-title
+       set those attributes. -->
   <body>
     <main class="container">
       <header class="app-header">
         <div>
           <h1>Academics</h1>
-          <p class="subtitle">Blackboard assignments &amp; courses, in one place</p>
+          <p class="subtitle" data-i18n="appSubtitle"></p>
         </div>
         <div class="header-links">
-          <button id="calendar-link-button" class="link-button" type="button" hidden>Calendar link</button>
-          <button id="sign-out-button" class="link-button" type="button" hidden>Sign out</button>
+          <button id="calendar-link-button" class="link-button" type="button" data-i18n="calendarLink" hidden></button>
+          <button id="sign-out-button" class="link-button" type="button" data-i18n="signOut" hidden></button>
+          <select id="language-select" class="language-select" data-i18n-title="languageLabel">
+            <option value="en">English</option>
+            <option value="es">Español</option>
+          </select>
         </div>
       </header>
 
       <section class="card sign-in-gate" id="sign-in-gate">
-        <h2>Sign in to Blackboard</h2>
-        <p class="hint">
-          The app uses your Blackboard account to find which course each
-          deadline belongs to. Press Sign in, then sign in as usual in the
-          window that opens. It closes by itself once you're in.
-        </p>
+        <h2 data-i18n="signInTitle"></h2>
+        <p class="hint" data-i18n="signInHint"></p>
         <div class="row">
           <input
             id="blackboard-url-input"
@@ -35,55 +38,51 @@
             placeholder="https://ucjc.blackboard.com"
             autocomplete="off"
           />
-          <button id="sign-in-button" type="button">Sign in</button>
+          <button id="sign-in-button" type="button" data-i18n="signInButton"></button>
         </div>
         <p id="sign-in-status" class="hint"></p>
       </section>
 
       <div id="app-content" hidden>
-      <!-- Set-up only: shown until a calendar link is saved, then reopened
-           from "Calendar link" in the header. -->
-      <section class="card" id="settings-card" hidden>
-        <h2>Calendar link</h2>
-        <p class="hint">
-          From Blackboard: Calendario &gt; Ajustes del calendario &gt; the
-          &quot;&hellip;&quot; menu &gt; Compartir calendario. Paste the link
-          it gives you below &mdash; it's stored only on this computer.
-        </p>
-        <form id="ics-form" class="row">
-          <input
-            id="ics-url-input"
-            type="url"
-            placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
-            autocomplete="off"
-          />
-          <button type="submit">Save</button>
-        </form>
-        <p id="settings-status" class="hint"></p>
-      </section>
+        <!-- Set-up only: shown until a calendar link is saved, then reopened
+             from "Calendar link" in the header. -->
+        <section class="card" id="settings-card" hidden>
+          <h2 data-i18n="calendarLink"></h2>
+          <p class="hint" data-i18n="calendarHint"></p>
+          <form id="ics-form" class="row">
+            <input
+              id="ics-url-input"
+              type="url"
+              placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
+              autocomplete="off"
+            />
+            <button type="submit" data-i18n="save"></button>
+          </form>
+          <p id="settings-status" class="hint"></p>
+        </section>
 
-      <section class="card">
-        <div class="card-header">
-          <h2>Upcoming</h2>
-          <div class="sync-line">
-            <span id="sync-status" class="hint"></span>
-            <button id="sync-button" class="link-button" type="button">Sync now</button>
-          </div>
-        </div>
-        <div id="assignments-list" class="assignments-list">
-          <p class="hint">No calendar synced yet.</p>
-        </div>
-      </section>
+        <!-- Side by side on wide windows, stacked on narrow ones. -->
+        <div class="columns">
+          <section class="card">
+            <div class="card-header">
+              <h2 data-i18n="upcoming"></h2>
+              <div class="sync-line">
+                <span id="sync-status" class="hint"></span>
+                <button id="sync-button" class="link-button" type="button" data-i18n="syncNow"></button>
+              </div>
+            </div>
+            <div id="assignments-list" class="assignments-list">
+              <p class="hint" data-i18n="noCalendarYet"></p>
+            </div>
+          </section>
 
-      <section class="card">
-        <h2>Courses</h2>
-        <p class="hint">
-          Your courses this academic year, from Blackboard. Type the professor
-          under each one, and click a course to see only its deadlines.
-        </p>
-        <p id="match-status" class="hint"></p>
-        <div id="courses-list" class="courses-list"></div>
-      </section>
+          <section class="card">
+            <h2 data-i18n="courses"></h2>
+            <p class="hint" data-i18n="coursesHint"></p>
+            <p id="match-status" class="hint"></p>
+            <div id="courses-list" class="courses-list"></div>
+          </section>
+        </div>
       </div>
     </main>
   </body>

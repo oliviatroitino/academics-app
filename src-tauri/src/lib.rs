@@ -45,6 +45,9 @@ pub struct Course {
     /// `professor` above, when set, is your own text and takes priority.
     #[serde(default)]
     pub instructors: Vec<String>,
+    /// Index of the course's colour in the app's palette (see main.ts).
+    #[serde(default)]
+    pub color: Option<u32>,
 }
 
 /// Everything the app persists between launches, stored as one JSON file.
@@ -73,6 +76,9 @@ pub struct AppConfig {
     /// so each deadline is notified at most once per kind, even across restarts.
     #[serde(default)]
     pub notified_keys: Vec<String>,
+    /// "en" or "es"; None follows the computer's language.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -511,6 +517,40 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// The tray menu items, kept so their text can follow the app's language.
+#[cfg(desktop)]
+struct TrayItems {
+    open: tauri::menu::MenuItem<tauri::Wry>,
+    sync: tauri::menu::MenuItem<tauri::Wry>,
+    login: tauri::menu::CheckMenuItem<tauri::Wry>,
+    quit: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TrayLabels {
+    open: String,
+    sync: String,
+    login: String,
+    quit: String,
+}
+
+/// Relabels the tray menu in the app's language. On phones there is no tray,
+/// so this does nothing there.
+#[tauri::command]
+fn set_tray_labels(app: AppHandle, labels: TrayLabels) -> Result<(), String> {
+    #[cfg(desktop)]
+    if let Some(items) = app.try_state::<TrayItems>() {
+        let set = |r: tauri::Result<()>| r.map_err(|e| e.to_string());
+        set(items.open.set_text(labels.open))?;
+        set(items.sync.set_text(labels.sync))?;
+        set(items.login.set_text(labels.login))?;
+        set(items.quit.set_text(labels.quit))?;
+    }
+    #[cfg(mobile)]
+    let _ = (app, labels);
+    Ok(())
+}
+
 #[cfg(desktop)]
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -559,10 +599,20 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         });
+    // Mac: a one-colour "template" icon, which macOS tints to match the menu
+    // bar (dark or light). Windows/Linux: the full-colour app icon, which
+    // stays visible on any taskbar colour.
+    #[cfg(target_os = "macos")]
+    {
+        let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
+        tray = tray.icon_templated(icon);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    app.manage(TrayItems { open, sync, login, quit });
     Ok(())
 }
 
@@ -622,7 +672,8 @@ pub fn run() {
             blackboard_sign_out,
             blackboard_open_sign_in,
             blackboard_close_sign_in,
-            blackboard_sign_in_is_open
+            blackboard_sign_in_is_open,
+            set_tray_labels
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

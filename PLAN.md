@@ -94,3 +94,11 @@ two pieces reworked.
 - [ ] Android: install Android Studio, run `npm run tauri android init`, test on a phone
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
+
+## Visual pass (done, Dec 2026)
+
+- [x] English / Spanish switch (`src/i18n.ts`), dates and tray menu included
+- [x] Deadlines grouped: Overdue / Today / Tomorrow / Next 7 days / Later
+- [x] A kept colour per course, on deadlines and course cards
+- [x] Larger window, two columns on wide windows, spacing and dark mode
+- [x] One-colour menu-bar icon (Mac) and a new app icon in every size
