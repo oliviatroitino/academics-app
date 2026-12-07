@@ -99,6 +99,21 @@ Replace the old copy in Applications when updating (quit it first). Turn on
 **Start at login** from the installed app's menu bar icon, not from the dev
 version: the dev version only works while `npm run tauri dev` is running.
 
+## Windows builds
+
+Windows installers are built by GitHub Actions
+(`.github/workflows/windows-build.yml`), so no Windows PC is needed to make
+them:
+
+- **On a release:** pushing a tag like `v0.3.0` builds them and attaches
+  them to a draft GitHub Release. Publish it from the repo's Releases page.
+- **Any time:** the repo's **Actions** tab → **Windows build** → **Run
+  workflow**. The installers appear as a download under that run.
+
+Two installers are made: a setup `.exe` (recommended) and an `.msi`.
+They're unsigned, so Windows SmartScreen shows a warning the first time:
+click **More info → Run anyway**.
+
 ## Versions and branches
 
 - `main` always builds and works. New work happens on `feature/…`, `fix/…`
