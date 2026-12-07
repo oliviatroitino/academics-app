@@ -1,0 +1,213 @@
+[English](README.md) | **Español**
+
+# Academics
+
+Una app de escritorio que reúne tus entregas y asignaturas de Blackboard en
+un solo sitio, con recordatorios antes de cada fecha límite. Hecha para el
+Blackboard de la UCJC.
+
+Las entregas salen de tu calendario personal de Blackboard, y cada una se
+asocia a su asignatura a través de tu cuenta de Blackboard, junto con los
+profesores y los temas de la asignatura. Disponible en español e inglés.
+
+## Instalación (Windows)
+
+1. **Consigue acceso.** Este repositorio es privado: pide a quien lo administra
+   que te invite y acepta la invitación desde el correo que te envía GitHub.
+2. **Descarga.** Abre la página de [**Releases**](../../releases) del
+   repositorio y, en la versión más reciente, descarga
+   **`Academics_X.Y.Z_x64-setup.exe`** (X.Y.Z es el número de versión).
+3. **Instala.** Abre el archivo descargado. Windows SmartScreen dirá que ha
+   "protegido tu PC", porque la app no está firmada con un certificado de
+   pago: pulsa **Más información** y luego **Ejecutar de todas formas**, y
+   sigue el instalador.
+4. **Abre Academics** desde el menú Inicio.
+
+Para actualizar, descarga y ejecuta el instalador de la versión nueva de la
+misma forma; se conservan tus ajustes y el inicio de sesión guardado. Para
+desinstalar: **Configuración → Aplicaciones → Aplicaciones instaladas →
+Academics → Desinstalar**.
+
+Todavía no hay descarga para Mac; consulta
+[Entorno de desarrollo](#entorno-de-desarrollo-macos) para compilarla tú.
+
+## Primer uso
+
+1. **Idioma:** elige **English** o **Español** arriba a la derecha.
+2. **Inicia sesión:** escribe tu usuario y contraseña de la UCJC, deja marcado
+   **Recordar en este ordenador** y pulsa **Iniciar sesión**. Se abre una
+   ventana de Blackboard, la app rellena por ti la página de acceso de la
+   UCJC y la ventana se cierra sola cuando has entrado. A partir de entonces,
+   la app inicia sesión sola.
+3. **Enlace del calendario:** la app te pide una vez el enlace de tu
+   calendario personal de Blackboard. Consulta
+   [Cómo obtener el enlace del calendario](#cómo-obtener-el-enlace-del-calendario)
+   más abajo, pégalo y pulsa **Guardar**.
+
+Tus entregas y asignaturas aparecen enseguida. Al cerrar la ventana, la app
+sigue funcionando en la bandeja del sistema (Windows: abajo a la derecha,
+quizá detrás de la flecha **^**; Mac: la barra de menús), así que los
+recordatorios siguen llegando. Pulsa el icono de la bandeja para **Abrir**,
+**Sincronizar**, **Abrir al iniciar sesión** y **Salir**.
+
+## Cómo obtener el enlace del calendario
+
+1. Entra en Blackboard y abre **Calendario**.
+2. Pulsa **Ajustes del calendario**.
+3. Pulsa el menú **···** arriba a la derecha y luego **Compartir calendario**.
+4. Copia el enlace que te da.
+5. Pégalo en el recuadro "Enlace del calendario" que muestra la app la
+   primera vez y pulsa **Guardar**. Para cambiarlo más adelante, pulsa
+   **Enlace del calendario** arriba a la derecha.
+
+Ese enlace funciona como una contraseña: quien lo tenga puede leer tu
+calendario. Solo se guarda en un archivo de ajustes en tu ordenador
+(`%APPDATA%\com.olivia.academicsapp` en Windows,
+`~/Library/Application Support/com.olivia.academicsapp` en Mac), y solo se
+envía al propio Blackboard.
+
+## Qué hace
+
+- **Inicio de sesión en Blackboard** en una ventana que abre la app. La app
+  solo se abre con la sesión iniciada; **Cerrar sesión** está arriba a la
+  derecha. Con **Recordar** marcado, tu usuario y contraseña se guardan en el
+  Administrador de credenciales de Windows o en el Llavero de macOS (nunca en
+  el archivo de ajustes) y solo se rellenan en la página de acceso de la
+  UCJC. **Olvidar inicio de sesión**, en la pantalla de acceso, los borra.
+- **Próximas entregas**, agrupadas en Atrasadas (últimos 7 días), Hoy,
+  Mañana, Próximos 7 días y Más adelante. **Hecho** pasa una entrega a la
+  sección plegada "Entregas pasadas", donde **Deshacer** la recupera.
+- **Asignaturas** de Blackboard, cada una con su color, sus profesores y una
+  lista de **Temas**. Solo se muestran las asignaturas de este curso; el resto
+  está en "Ver asignaturas pasadas". El menú **⋯** de cada asignatura la mueve
+  de un grupo a otro si la separación automática se equivoca. Pulsa una
+  asignatura para ver solo sus entregas.
+- **Sincronización** al abrir la app y cada 30 minutos, además de
+  **Sincronizar** junto a "Próximas entregas".
+- **Recordatorios**: un aviso el día antes de cada entrega y otro el mismo
+  día, sin repetirse. Las entregas marcadas como hechas no avisan.
+- **Bandeja / barra de menús**: al cerrar la ventana la app sigue
+  funcionando, así que la sincronización y los recordatorios continúan.
+- Selector **English / Español** arriba a la derecha.
+
+## Cómo se asocian las entregas a las asignaturas
+
+El calendario no dice a qué asignatura pertenece cada entrega. Pero el `UID`
+de cada evento contiene el identificador de la tarea en el libro de
+calificaciones de Blackboard (`…GradableItem-_1524007_1`). Tras iniciar
+sesión, la app lee tu lista de asignaturas y las tareas de cada una desde la
+API REST de Blackboard (`/learn/api/public/v1/…`), con las cookies de la
+ventana de acceso, y compara los identificadores. La ventana de Blackboard
+no tiene acceso a las funciones internas de la app.
+
+Una asignatura cuenta como de este curso cuando su código de Blackboard
+empieza por el año académico actual (p. ej. `2026-27_…`, de septiembre a
+agosto).
+
+---
+
+Las secciones siguientes son para quien trabaje en la propia app.
+
+## Entorno de desarrollo (macOS)
+
+Necesitas tres cosas instaladas. Si ya las tienes, pasa al siguiente paso.
+
+1. **Xcode Command Line Tools** (necesarias para compilar código nativo en macOS):
+
+   ```sh
+   xcode-select --install
+   ```
+
+2. **Rust**, con [rustup](https://rustup.rs):
+
+   ```sh
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+
+   Después, reinicia la terminal para que `cargo` esté en tu `PATH`.
+
+3. **Node.js** (v18 o posterior), con [nvm](https://github.com/nvm-sh/nvm) o
+   desde [nodejs.org](https://nodejs.org).
+
+Luego, desde la carpeta del proyecto:
+
+```sh
+npm install
+npm run tauri dev
+```
+
+La primera compilación tarda unos minutos mientras se compilan las
+dependencias de Tauri; las siguientes tardan segundos. Los cambios en `src/`
+recargan la ventana al instante; los cambios en `src-tauri/` recompilan y
+reinician la app.
+
+Cierra la app Academics instalada antes de ejecutar la versión de desarrollo:
+solo puede haber una copia abierta, así que al lanzarla solo se mostraría la
+instalada.
+
+Las versiones de desarrollo muestran en la terminal las direcciones de las
+páginas de la ventana de acceso y los tipos de campos de formulario (nunca su
+contenido), para diagnosticar el inicio de sesión automático.
+
+## Compilar e instalar la app (Mac)
+
+```sh
+npm run tauri build -- --bundles app
+cp -R src-tauri/target/release/bundle/macos/Academics.app /Applications/
+```
+
+Al actualizar, sustituye la copia de Aplicaciones (ciérrala antes). Activa
+**Abrir al iniciar sesión** desde el icono de la barra de menús de la app
+instalada, no desde la versión de desarrollo: esta solo funciona mientras
+`npm run tauri dev` está en marcha.
+
+## Versiones para Windows y publicaciones
+
+Los instaladores de Windows los compila GitHub Actions
+(`.github/workflows/windows-build.yml`), así que no hace falta un PC con
+Windows para crearlos:
+
+- **Al publicar una versión:** subir una etiqueta como `v0.4.0` los compila y
+  los adjunta a un **borrador** de GitHub Release. Los borradores solo los ven
+  quienes pueden editar el repositorio: pulsa **Publish release** en la
+  página de Releases para que tus amigos invitados puedan descargarla.
+- **En cualquier momento:** pestaña **Actions** del repositorio → **Windows
+  build** → **Run workflow**. Los instaladores aparecen como descarga en esa
+  ejecución.
+
+Se generan dos instaladores: un `.exe` de instalación (recomendado) y un `.msi`.
+
+## Versiones y ramas
+
+- `main` siempre compila y funciona. El trabajo nuevo se hace en ramas
+  `feature/…`, `fix/…` o `docs/…` y se integra mediante una pull request.
+- Los mensajes de commit empiezan por `feat:`, `fix:`, `docs:` o `chore:`.
+- Las versiones siguen `MAJOR.MINOR.PATCH` y se etiquetan como `vX.Y.Z` en
+  `main`. El número de versión está en `package.json`,
+  `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`; mantén los tres
+  iguales.
+- Este README tiene una copia en inglés, [README.md](README.md): actualiza
+  los dos a la vez.
+
+## Estructura del proyecto
+
+```
+src/                  Interfaz (TypeScript, sin framework)
+  main.ts             Pantalla de acceso, sincronización, entregas, asignaturas, avisos
+  i18n.ts             Todo el texto visible, en inglés y español
+  ics-parser.ts       Lector de .ics hecho a mano (saca el id de la tarea del UID)
+  styles.css
+index.html
+
+src-tauri/            Parte en Rust
+  src/lib.rs          Archivo de ajustes, descarga del calendario, ventana de acceso,
+                      inicio de sesión guardado, API REST, bandeja, abrir al iniciar
+  Cargo.toml
+  tauri.conf.json     Configuración de la app (nombre, ventana, identificador)
+  capabilities/       Qué puede hacer la ventana principal
+  icons/              Icono de la app en todos los tamaños y el de la barra de menús
+
+.github/workflows/    Compilación para Windows en GitHub Actions
+PLAN.md               Hoja de ruta y progreso
+README.md             Este README en inglés
+```

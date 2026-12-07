@@ -1,35 +1,48 @@
+**English** | [Español](README.es.md)
+
 # Academics
 
-A desktop app that puts your Blackboard (UCJC) deadlines and courses in one
-place. Deadlines come from your personal Blackboard calendar feed; each one
-is matched to its course through your Blackboard account.
+A desktop app that puts your Blackboard deadlines and courses in one place,
+with reminders before things are due. Made for UCJC's Blackboard.
 
-Built with [Tauri](https://tauri.app): a TypeScript/HTML/CSS frontend
-(plain, no framework) talking to a small Rust backend. Runs on macOS today;
-Windows, Android and iOS are planned (see [PLAN.md](PLAN.md), Step 5).
+Deadlines come from your personal Blackboard calendar; each one is matched to
+its course through your Blackboard account, with the course's professors and
+topics. Available in English and Spanish.
 
-## What it does
+## Install (Windows)
 
-- **Sign in to Blackboard** in a window the app opens. The app opens only
-  when signed in; **Sign out** is at the top right. Type your university
-  username and password on the sign-in screen and tick **Remember** to have
-  the app sign in by itself from then on: the login is kept in the macOS
-  Keychain (never in the config file) and filled only into the UCJC login
-  page. **Forget saved login** removes it.
-- **Upcoming deadlines** from your calendar, with overdue (last 7 days) in red
-  and due-today in orange. **Done** moves an item into a collapsed
-  "Past deadlines" section, where **Undo** brings it back.
-- **Courses** from Blackboard, matched to deadlines exactly. Only this
-  academic year's courses are shown; the rest are under "Show past courses".
-  The **⋯** menu on a course moves it between the two if the automatic split
-  gets one wrong. Type a professor under each course; click a course to see
-  only its deadlines.
-- **Sync** at launch and every 30 minutes, plus **Sync now** next to "Upcoming".
-- **Reminders**: one notification the day before a deadline and one on the
-  day, never repeated. Items marked Done are skipped.
-- **Menu bar / tray**: closing the window keeps the app running in the menu
-  bar, so sync and reminders continue. Its menu has Open, Sync now,
-  **Start at login** and Quit.
+1. **Get access.** This repository is private: ask its owner to invite you,
+   then accept the invitation from the email GitHub sends you.
+2. **Download.** Open the repository's
+   [**Releases**](../../releases) page and, under the newest version, download
+   **`Academics_X.Y.Z_x64-setup.exe`** (X.Y.Z is the version number).
+3. **Install.** Open the downloaded file. Windows SmartScreen will say it
+   "protected your PC", because the app isn't signed with a paid certificate:
+   click **More info**, then **Run anyway**, and follow the installer.
+4. **Open Academics** from the Start menu.
+
+To update, download and run the newer setup file the same way; your settings
+and saved login are kept. To uninstall: **Settings → Apps → Installed apps →
+Academics → Uninstall**.
+
+There is no download for Mac yet; see [Development setup](#development-setup-macos)
+to build it yourself.
+
+## First run
+
+1. **Language:** choose **English** or **Español** at the top right.
+2. **Sign in:** type your UCJC username and password, keep **Remember on this
+   computer** ticked, and press **Sign in**. A Blackboard window opens, the app
+   fills in the UCJC login page for you, and the window closes once you're in.
+   From then on, the app signs in by itself.
+3. **Calendar link:** the app asks for your personal Blackboard calendar link
+   once. See [Getting your Blackboard calendar link](#getting-your-blackboard-calendar-link)
+   below, paste it in and press **Save**.
+
+Your deadlines and courses appear straight away. Closing the window keeps the
+app running in the system tray (Windows: bottom right, maybe behind the **^**
+arrow; Mac: the menu bar), so reminders keep coming. Click the tray icon for
+**Open**, **Sync now**, **Start at login** and **Quit**.
 
 ## Getting your Blackboard calendar link
 
@@ -41,9 +54,32 @@ Windows, Android and iOS are planned (see [PLAN.md](PLAN.md), Step 5).
    press **Save**. To change it later, click **Calendar link** at the top right.
 
 That link is effectively a password: anyone who has it can read your
-calendar. It's stored only in a local config file on your machine (Tauri's
-app-data directory, `~/Library/Application Support/com.olivia.academicsapp`
-on macOS), and only ever sent to Blackboard itself.
+calendar. It's stored only in a settings file on your computer
+(`%APPDATA%\com.olivia.academicsapp` on Windows,
+`~/Library/Application Support/com.olivia.academicsapp` on Mac), and only
+ever sent to Blackboard itself.
+
+## What it does
+
+- **Sign in to Blackboard** in a window the app opens. The app opens only
+  when signed in; **Sign out** is at the top right. With **Remember** ticked,
+  your login is kept in the Windows Credential Manager or the macOS Keychain
+  (never in the settings file) and filled only into the UCJC login page.
+  **Forget saved login** on the sign-in screen removes it.
+- **Upcoming deadlines**, grouped into Overdue (last 7 days), Today,
+  Tomorrow, Next 7 days and Later. **Done** moves an item into a collapsed
+  "Past deadlines" section, where **Undo** brings it back.
+- **Courses** from Blackboard, each with its own colour, its professors and a
+  **Topics** list. Only this academic year's courses are shown; the rest are
+  under "Show past courses". The **⋯** menu on a course moves it between the
+  two if the automatic split gets one wrong. Click a course to see only its
+  deadlines.
+- **Sync** at launch and every 30 minutes, plus **Sync now** next to "Upcoming".
+- **Reminders**: one notification the day before a deadline and one on the
+  day, never repeated. Items marked Done are skipped.
+- **Tray / menu bar**: closing the window keeps the app running, so sync and
+  reminders continue.
+- **English / Español** switch at the top right.
 
 ## How course matching works
 
@@ -56,6 +92,10 @@ the ids. The Blackboard window gets no access to the app's own commands.
 
 A course counts as current when its Blackboard code starts with this
 academic year (e.g. `2026-27_…`, September to August).
+
+---
+
+The sections below are for working on the app itself.
 
 ## Development setup (macOS)
 
@@ -92,7 +132,10 @@ changes to `src-tauri/` rebuild and restart the app.
 Quit the installed Academics app before running the dev version: only one
 copy runs at a time, so the dev launch would just show the installed one.
 
-## Building and installing the app
+Dev builds print the sign-in window's page addresses and form field types
+(never their values) to the terminal, to diagnose automatic sign-in.
+
+## Building and installing the app (Mac)
 
 ```sh
 npm run tauri build -- --bundles app
@@ -103,20 +146,20 @@ Replace the old copy in Applications when updating (quit it first). Turn on
 **Start at login** from the installed app's menu bar icon, not from the dev
 version: the dev version only works while `npm run tauri dev` is running.
 
-## Windows builds
+## Windows builds and releases
 
 Windows installers are built by GitHub Actions
 (`.github/workflows/windows-build.yml`), so no Windows PC is needed to make
 them:
 
-- **On a release:** pushing a tag like `v0.3.0` builds them and attaches
-  them to a draft GitHub Release. Publish it from the repo's Releases page.
+- **On a release:** pushing a tag like `v0.4.0` builds them and attaches
+  them to a **draft** GitHub Release. Drafts are only visible to people who
+  can edit the repository: press **Publish release** on the Releases page so
+  invited friends can download it.
 - **Any time:** the repo's **Actions** tab → **Windows build** → **Run
   workflow**. The installers appear as a download under that run.
 
 Two installers are made: a setup `.exe` (recommended) and an `.msi`.
-They're unsigned, so Windows SmartScreen shows a warning the first time:
-click **More info → Run anyway**.
 
 ## Versions and branches
 
@@ -126,22 +169,28 @@ click **More info → Run anyway**.
 - Versions follow `MAJOR.MINOR.PATCH` and are tagged `vX.Y.Z` on `main`.
   The version number lives in `package.json`, `src-tauri/Cargo.toml` and
   `src-tauri/tauri.conf.json`; keep all three in step.
+- This README has a Spanish copy, [README.es.md](README.es.md): update both
+  together.
 
 ## Project layout
 
 ```
 src/                  Frontend (TypeScript, no framework)
   main.ts             Sign-in screen, syncing, dashboard, courses, reminders
+  i18n.ts             All visible text, in English and Spanish
   ics-parser.ts       Hand-written .ics parser (reads the gradebook id from UID)
   styles.css
 index.html
 
 src-tauri/            Rust backend
-  src/lib.rs          Config file, feed fetching, Blackboard sign-in window and
-                      REST API calls, menu bar / tray, start at login
+  src/lib.rs          Settings file, feed fetching, Blackboard sign-in window,
+                      saved login and auto-fill, REST API calls, tray, start at login
   Cargo.toml
   tauri.conf.json     App config (name, window, bundle identifier)
   capabilities/       What the main window is allowed to do
+  icons/              App icon in every size, plus the Mac menu-bar icon
 
+.github/workflows/    Windows build on GitHub Actions
 PLAN.md               Roadmap and progress
+README.es.md          This README in Spanish
 ```
