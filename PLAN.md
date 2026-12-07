@@ -95,6 +95,14 @@ two pieces reworked.
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
 
+## Saved login (done, Dec 2026)
+
+- [x] Username/password on the sign-in screen, saved in the macOS Keychain
+      (Windows: Credential Manager) when "Remember" is ticked
+- [x] Filled into the UCJC login page (only `ucjc.blackboard.com` / `ucjc.edu`, https)
+      and submitted; automatic, hidden sign-in at launch and when the session ends
+- [ ] Check it on Windows (Credential Manager) once a PC is available
+
 ## Visual pass (done, Dec 2026)
 
 - [x] English / Spanish switch (`src/i18n.ts`), dates and tray menu included

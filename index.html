@@ -38,6 +38,22 @@
             placeholder="https://ucjc.blackboard.com"
             autocomplete="off"
           />
+        </div>
+        <!-- Optional: filled into the university login page for you. Stored in
+             the macOS Keychain when "Remember" is ticked. -->
+        <div id="login-fields" class="login-fields">
+          <input id="login-username" type="text" autocomplete="username" data-i18n-placeholder="username" />
+          <input id="login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
+          <label class="remember">
+            <input id="login-remember" type="checkbox" checked />
+            <span data-i18n="rememberLogin"></span>
+          </label>
+        </div>
+        <p id="saved-login" class="saved-login hint" hidden>
+          <span id="saved-login-text"></span>
+          <button id="forget-login-button" class="link-button" type="button" data-i18n="forgetLogin"></button>
+        </p>
+        <div class="row">
           <button id="sign-in-button" type="button" data-i18n="signInButton"></button>
         </div>
         <p id="sign-in-status" class="hint"></p>

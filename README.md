@@ -10,8 +10,12 @@ Windows, Android and iOS are planned (see [PLAN.md](PLAN.md), Step 5).
 
 ## What it does
 
-- **Sign in to Blackboard** once in a window the app opens. The app opens
-  only when signed in; **Sign out** is at the top right.
+- **Sign in to Blackboard** in a window the app opens. The app opens only
+  when signed in; **Sign out** is at the top right. Type your university
+  username and password on the sign-in screen and tick **Remember** to have
+  the app sign in by itself from then on: the login is kept in the macOS
+  Keychain (never in the config file) and filled only into the UCJC login
+  page. **Forget saved login** removes it.
 - **Upcoming deadlines** from your calendar, with overdue (last 7 days) in red
   and due-today in orange. **Done** moves an item into a collapsed
   "Past deadlines" section, where **Undo** brings it back.
