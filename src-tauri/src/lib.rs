@@ -41,6 +41,10 @@ pub struct Course {
     /// Blackboard's availability for the course: "Yes", "No", "Disabled" or "Term".
     #[serde(default)]
     pub available: Option<String>,
+    /// Professor names from Blackboard (the course's Instructor role).
+    /// `professor` above, when set, is your own text and takes priority.
+    #[serde(default)]
+    pub instructors: Vec<String>,
 }
 
 /// Everything the app persists between launches, stored as one JSON file.
@@ -176,7 +180,12 @@ fn cookie_header(app: &AppHandle, base: &Url) -> Result<String, String> {
 /// GETs one Blackboard API path and parses the JSON answer.
 /// Errors: NOT_SIGNED_IN for 401, or when Blackboard answers with a login page
 /// instead of JSON; "HTTP <code>" for other failures.
-async fn get_json(client: &reqwest::Client, base: &Url, cookie: &str, path: &str) -> Result<Value, String> {
+async fn get_json(
+    client: &reqwest::Client,
+    base: &Url,
+    cookie: &str,
+    path: &str,
+) -> Result<Value, String> {
     let url = base.join(path).map_err(|e| format!("bad API path: {e}"))?;
     let response = client
         .get(url)
@@ -222,7 +231,10 @@ async fn get_all_pages(
 
 /// Lists your Blackboard courses, each with the ids of its gradebook items.
 #[tauri::command]
-async fn blackboard_courses(app: AppHandle, base_url: String) -> Result<Vec<BlackboardCourse>, String> {
+async fn blackboard_courses(
+    app: AppHandle,
+    base_url: String,
+) -> Result<Vec<BlackboardCourse>, String> {
     let base = parse_base_url(&base_url)?;
     let cookie = cookie_header(&app, &base)?;
     let client = reqwest::Client::new();
@@ -238,8 +250,13 @@ async fn blackboard_courses(app: AppHandle, base_url: String) -> Result<Vec<Blac
 
     let mut courses = Vec::new();
     for membership in memberships {
-        let Some(id) = membership["courseId"].as_str() else { continue };
-        let name = membership["course"]["name"].as_str().unwrap_or(id).to_string();
+        let Some(id) = membership["courseId"].as_str() else {
+            continue;
+        };
+        let name = membership["course"]["name"]
+            .as_str()
+            .unwrap_or(id)
+            .to_string();
         let path = format!("/learn/api/public/v1/courses/{id}/gradebook/columns?fields=id");
         // Some old or closed courses refuse this; skip them rather than fail.
         let columns = match get_all_pages(&client, &base, &cookie, &path).await {
@@ -250,7 +267,9 @@ async fn blackboard_courses(app: AppHandle, base_url: String) -> Result<Vec<Blac
         courses.push(BlackboardCourse {
             id: id.to_string(),
             name,
-            code: membership["course"]["courseId"].as_str().map(str::to_string),
+            code: membership["course"]["courseId"]
+                .as_str()
+                .map(str::to_string),
             available: membership["course"]["availability"]["available"]
                 .as_str()
                 .map(str::to_string),
@@ -273,7 +292,14 @@ async fn blackboard_check_session(app: AppHandle, base_url: String) -> Result<bo
         Err(e) => return Err(e),
     };
     let client = reqwest::Client::new();
-    match get_json(&client, &base, &cookie, "/learn/api/public/v1/users/me?fields=id").await {
+    match get_json(
+        &client,
+        &base,
+        &cookie,
+        "/learn/api/public/v1/users/me?fields=id",
+    )
+    .await
+    {
         Ok(_) => Ok(true),
         Err(e) if e == NOT_SIGNED_IN => Ok(false),
         Err(e) => Err(e),
@@ -287,8 +313,154 @@ async fn blackboard_sign_out(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
         let _ = window.close();
     }
-    let main = app.get_webview_window("main").ok_or("main window not found")?;
-    main.clear_all_browsing_data().map_err(|e| format!("couldn't sign out: {e}"))
+    let main = app
+        .get_webview_window("main")
+        .ok_or("main window not found")?;
+    main.clear_all_browsing_data()
+        .map_err(|e| format!("couldn't sign out: {e}"))
+}
+
+#[derive(Debug, Serialize)]
+pub struct CourseDetails {
+    pub instructors: Vec<String>,
+    pub topics: Vec<Topic>,
+}
+
+/// Turns a Blackboard HTML snippet into plain text: drops tags, decodes the
+/// common entities and collapses whitespace.
+fn html_to_text(html: &str) -> String {
+    let mut text = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => {
+                in_tag = true;
+                text.push(' '); // so "<p>a</p><p>b</p>" doesn't become "ab"
+            }
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    let text = text
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn topic_from_item(item: &Value) -> Option<Topic> {
+    let title = item["title"].as_str()?.trim().to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let html = item["body"]
+        .as_str()
+        .or_else(|| item["description"].as_str())
+        .unwrap_or("");
+    Some(Topic {
+        title,
+        description: html_to_text(html),
+    })
+}
+
+/// Professors and topics of one course.
+///
+/// Topics: if the course has a top-level folder whose title contains
+/// "contenido" (UCJC's "Contenido del curso"), its items are the topics;
+/// otherwise the course's top-level items are used. A course whose contents
+/// can't be read just gets no topics.
+#[tauri::command]
+async fn blackboard_course_details(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+) -> Result<CourseDetails, String> {
+    // Ids look like "_155452_1"; refuse anything else so it can't change the URL path.
+    if course_id.is_empty()
+        || !course_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(format!("unexpected course id: {course_id}"));
+    }
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let client = reqwest::Client::new();
+
+    let members = match get_all_pages(
+        &client,
+        &base,
+        &cookie,
+        &format!("/learn/api/public/v1/courses/{course_id}/users?role=Instructor&expand=user&fields=user.name"),
+    )
+    .await
+    {
+        Ok(members) => members,
+        Err(e) if e == NOT_SIGNED_IN => return Err(e),
+        Err(_) => Vec::new(), // some courses may refuse this; just no names
+    };
+    let instructors = members
+        .iter()
+        .filter_map(|m| {
+            let name = &m["user"]["name"];
+            let full = [
+                name["given"].as_str(),
+                name["middle"].as_str(),
+                name["family"].as_str(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+            (!full.is_empty()).then_some(full)
+        })
+        .collect();
+
+    const FIELDS: &str = "fields=id,title,body,description,hasChildren";
+    let top_level = match get_all_pages(
+        &client,
+        &base,
+        &cookie,
+        &format!("/learn/api/public/v1/courses/{course_id}/contents?{FIELDS}"),
+    )
+    .await
+    {
+        Ok(items) => items,
+        Err(e) if e == NOT_SIGNED_IN => return Err(e),
+        Err(_) => Vec::new(),
+    };
+
+    let contents_folder = top_level.iter().find(|item| {
+        item["hasChildren"].as_bool() == Some(true)
+            && item["title"]
+                .as_str()
+                .map(|t| t.to_lowercase().contains("contenido"))
+                .unwrap_or(false)
+    });
+    let items = match contents_folder.and_then(|f| f["id"].as_str()) {
+        Some(folder_id) => {
+            let path = format!(
+                "/learn/api/public/v1/courses/{course_id}/contents/{folder_id}/children?{FIELDS}"
+            );
+            match get_all_pages(&client, &base, &cookie, &path).await {
+                Ok(children) => children,
+                Err(e) if e == NOT_SIGNED_IN => return Err(e),
+                Err(_) => top_level,
+            }
+        }
+        None => top_level,
+    };
+
+    Ok(CourseDetails {
+        instructors,
+        topics: items.iter().filter_map(topic_from_item).collect(),
+    })
 }
 
 /// Opens (or brings forward) a window showing Blackboard, to sign in there.
@@ -350,7 +522,14 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 
     let open = MenuItem::with_id(app, "open", "Open Academics", true, None::<&str>)?;
     let sync = MenuItem::with_id(app, "sync", "Sync now", true, None::<&str>)?;
-    let login = CheckMenuItem::with_id(app, "login", "Start at login", true, start_at_login, None::<&str>)?;
+    let login = CheckMenuItem::with_id(
+        app,
+        "login",
+        "Start at login",
+        true,
+        start_at_login,
+        None::<&str>,
+    )?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Academics", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &sync, &login, &separator, &quit])?;
@@ -369,7 +548,11 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             "login" => {
                 let autolaunch = app.autolaunch();
                 let enabled = autolaunch.is_enabled().unwrap_or(false);
-                let _ = if enabled { autolaunch.disable() } else { autolaunch.enable() };
+                let _ = if enabled {
+                    autolaunch.disable()
+                } else {
+                    autolaunch.enable()
+                };
                 // Show what actually happened, even if the change failed.
                 let _ = login_item.set_checked(autolaunch.is_enabled().unwrap_or(false));
             }
@@ -434,6 +617,7 @@ pub fn run() {
             save_config,
             fetch_text,
             blackboard_courses,
+            blackboard_course_details,
             blackboard_check_session,
             blackboard_sign_out,
             blackboard_open_sign_in,

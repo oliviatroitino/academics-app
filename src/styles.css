@@ -355,3 +355,37 @@ button:hover {
   align-items: baseline;
   gap: 0.75rem;
 }
+
+.topics {
+  margin-top: 0.5rem;
+  cursor: default;
+}
+
+.topics summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.topics ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.topic-title {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.topic-description {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
