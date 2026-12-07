@@ -1,0 +1,221 @@
+// English / Spanish text for the whole app.
+//
+// Every visible string goes through `t()`. Static text in index.html is
+// marked with data-i18n="key" (text), data-i18n-placeholder="key" or
+// data-i18n-title="key" and filled in by `applyStaticText()`.
+// Course names, topics and deadline titles come from Blackboard and are
+// shown as they are.
+
+export type Language = "en" | "es";
+
+/** Plural helper: picks the singular or plural form for n. */
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+const en = {
+  appSubtitle: "Blackboard assignments & courses, in one place",
+  calendarLink: "Calendar link",
+  signOut: "Sign out",
+  languageLabel: "Language",
+
+  signInTitle: "Sign in to Blackboard",
+  signInHint:
+    "The app uses your Blackboard account to find which course each deadline belongs to. " +
+    "Press Sign in, then sign in as usual in the window that opens. It closes by itself once you're in.",
+  signInButton: "Sign in",
+  signInChecking: "Checking your Blackboard sign-in…",
+  signInBadUrl: "That doesn't look like a web address, e.g. https://ucjc.blackboard.com",
+  signInWaiting: "Sign in in the Blackboard window. It closes by itself once you're in.",
+  signInWindowClosed: "The sign-in window was closed before signing in finished.",
+  signInTimeout: "Stopped waiting after 10 minutes. Press Sign in to try again.",
+  signInOpenFailed: (err: string) => `Couldn't open the sign-in window: ${err}`,
+  signedOut: "Signed out.",
+  sessionEnded: "Your Blackboard session ended. Sign in again.",
+  cantReachBlackboard: (err: string) => `Couldn't reach Blackboard: ${err}`,
+
+  calendarHint:
+    "From Blackboard: Calendario > Ajustes del calendario > the “…” menu > " +
+    "Compartir calendario. Paste the link it gives you below. It's stored only on this computer.",
+  save: "Save",
+  pasteLinkFirst: "Paste your calendar link first.",
+
+  upcoming: "Upcoming",
+  syncNow: "Sync now",
+  syncing: "Syncing…",
+  synced: (time: string) => `Synced ${time}`,
+  syncedDetail: (events: number, minutes: number) =>
+    `${events} ${plural(events, "event", "events")}. Syncs again every ${minutes} minutes.`,
+  syncFailed: (err: string) => `Sync failed: ${err}`,
+  addLinkFirst: "Add your calendar link first.",
+  noCalendarYet: "No calendar synced yet.",
+  nothingYet: "Nothing here yet. Try Sync now.",
+  nothingDue: "Nothing due right now.",
+  showingOnly: (course: string) => `Showing only ${course}`,
+  showAll: "Show all",
+  done: "Done",
+  undo: "Undo",
+  allDay: "All day",
+  pastDeadlines: (n: number) => `Past deadlines (${n})`,
+  groupOverdue: "Overdue",
+  groupToday: "Today",
+  groupTomorrow: "Tomorrow",
+  groupWeek: "Next 7 days",
+  groupLater: "Later",
+
+  courses: "Courses",
+  coursesHint:
+    "Your courses this academic year, from Blackboard. Click a course to see only its deadlines.",
+  loadingCourses: "Loading your courses from Blackboard…",
+  noCurrentCourses: "No current courses found.",
+  unmatched: (n: number) =>
+    `${n} ${plural(n, "deadline", "deadlines")} couldn't be matched to a course.`,
+  coursesUpdateFailed: (err: string) => `Couldn't update courses from Blackboard: ${err}`,
+  nothingDueShort: "nothing due",
+  upcomingCount: (n: number) => `${n} upcoming`,
+  filterByCourse: "Click to show only this course's deadlines",
+  more: "More",
+  moreFor: (course: string) => `More options for ${course}`,
+  hideCourse: "Hide course",
+  showCourse: "Show course",
+  addProfessor: "Add professor",
+  topics: (n: number) => `Topics (${n})`,
+  showPastCourses: (n: number) => `Show past courses (${n})`,
+  hidePastCourses: "Hide past courses",
+
+  notifyDueToday: (n: number) => (n === 1 ? "Due today" : `${n} things due today`),
+  notifyDueTomorrow: (n: number) => (n === 1 ? "Due tomorrow" : `${n} things due tomorrow`),
+
+  trayOpen: "Open Academics",
+  traySync: "Sync now",
+  trayLogin: "Start at login",
+  trayQuit: "Quit Academics",
+};
+
+type Strings = typeof en;
+
+const es: Strings = {
+  appSubtitle: "Entregas y asignaturas de Blackboard, en un solo sitio",
+  calendarLink: "Enlace del calendario",
+  signOut: "Cerrar sesión",
+  languageLabel: "Idioma",
+
+  signInTitle: "Inicia sesión en Blackboard",
+  signInHint:
+    "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
+    "Pulsa Iniciar sesión y entra como siempre en la ventana que se abre. Se cierra sola cuando hayas entrado.",
+  signInButton: "Iniciar sesión",
+  signInChecking: "Comprobando tu sesión de Blackboard…",
+  signInBadUrl: "Eso no parece una dirección web, p. ej. https://ucjc.blackboard.com",
+  signInWaiting: "Inicia sesión en la ventana de Blackboard. Se cierra sola cuando hayas entrado.",
+  signInWindowClosed: "La ventana de inicio de sesión se cerró antes de terminar.",
+  signInTimeout: "Se dejó de esperar tras 10 minutos. Pulsa Iniciar sesión para volver a intentarlo.",
+  signInOpenFailed: (err) => `No se pudo abrir la ventana de inicio de sesión: ${err}`,
+  signedOut: "Sesión cerrada.",
+  sessionEnded: "Tu sesión de Blackboard ha caducado. Vuelve a iniciar sesión.",
+  cantReachBlackboard: (err) => `No se pudo conectar con Blackboard: ${err}`,
+
+  calendarHint:
+    "En Blackboard: Calendario > Ajustes del calendario > menú “…” > " +
+    "Compartir calendario. Pega aquí el enlace que te da. Solo se guarda en este ordenador.",
+  save: "Guardar",
+  pasteLinkFirst: "Primero pega el enlace de tu calendario.",
+
+  upcoming: "Próximas entregas",
+  syncNow: "Sincronizar",
+  syncing: "Sincronizando…",
+  synced: (time) => `Sincronizado a las ${time}`,
+  syncedDetail: (events, minutes) =>
+    `${events} ${plural(events, "evento", "eventos")}. Se vuelve a sincronizar cada ${minutes} minutos.`,
+  syncFailed: (err) => `Error al sincronizar: ${err}`,
+  addLinkFirst: "Primero añade el enlace de tu calendario.",
+  noCalendarYet: "Todavía no se ha sincronizado el calendario.",
+  nothingYet: "Aún no hay nada. Prueba a sincronizar.",
+  nothingDue: "No tienes entregas pendientes.",
+  showingOnly: (course) => `Solo ${course}`,
+  showAll: "Ver todas",
+  done: "Hecho",
+  undo: "Deshacer",
+  allDay: "Todo el día",
+  pastDeadlines: (n) => `Entregas pasadas (${n})`,
+  groupOverdue: "Atrasadas",
+  groupToday: "Hoy",
+  groupTomorrow: "Mañana",
+  groupWeek: "Próximos 7 días",
+  groupLater: "Más adelante",
+
+  courses: "Asignaturas",
+  coursesHint:
+    "Tus asignaturas de este curso, desde Blackboard. Pulsa una asignatura para ver solo sus entregas.",
+  loadingCourses: "Cargando tus asignaturas de Blackboard…",
+  noCurrentCourses: "No se han encontrado asignaturas de este curso.",
+  unmatched: (n) =>
+    `${n} ${plural(n, "entrega no se pudo", "entregas no se pudieron")} asociar a una asignatura.`,
+  coursesUpdateFailed: (err) => `No se pudieron actualizar las asignaturas: ${err}`,
+  nothingDueShort: "sin entregas",
+  upcomingCount: (n) => `${n} ${plural(n, "pendiente", "pendientes")}`,
+  filterByCourse: "Pulsa para ver solo las entregas de esta asignatura",
+  more: "Más",
+  moreFor: (course) => `Más opciones de ${course}`,
+  hideCourse: "Ocultar asignatura",
+  showCourse: "Mostrar asignatura",
+  addProfessor: "Añadir profesor",
+  topics: (n) => `Temas (${n})`,
+  showPastCourses: (n) => `Ver asignaturas pasadas (${n})`,
+  hidePastCourses: "Ocultar asignaturas pasadas",
+
+  notifyDueToday: (n) => (n === 1 ? "Entrega hoy" : `${n} entregas hoy`),
+  notifyDueTomorrow: (n) => (n === 1 ? "Entrega mañana" : `${n} entregas mañana`),
+
+  trayOpen: "Abrir Academics",
+  traySync: "Sincronizar",
+  trayLogin: "Abrir al iniciar sesión",
+  trayQuit: "Salir de Academics",
+};
+
+const dictionaries: Record<Language, Strings> = { en, es };
+
+let current: Language = "en";
+
+/** The language to use when none was chosen: Spanish if the computer is in Spanish. */
+export function defaultLanguage(): Language {
+  return navigator.language.toLowerCase().startsWith("es") ? "es" : "en";
+}
+
+export function setLanguage(language: Language): void {
+  current = language;
+  document.documentElement.lang = language;
+}
+
+export function getLanguage(): Language {
+  return current;
+}
+
+/** The locale for dates and times: 24-hour clock in both languages. */
+export function locale(): string {
+  return current === "es" ? "es-ES" : "en-GB";
+}
+
+/** The current language's text. Use as `t().save` or `t().synced(time)`. */
+export function t(): Strings {
+  return dictionaries[current];
+}
+
+/** Fills in the static text marked with data-i18n attributes in index.html. */
+export function applyStaticText(): void {
+  const strings = t() as Record<string, unknown>;
+  const text = (key: string | undefined) => {
+    const value = key ? strings[key] : undefined;
+    return typeof value === "string" ? value : null;
+  };
+  document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
+    const value = text(el.dataset.i18n);
+    if (value !== null) el.textContent = value;
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-i18n-placeholder]").forEach((el) => {
+    const value = text(el.dataset.i18nPlaceholder);
+    if (value !== null) el.placeholder = value;
+  });
+  document.querySelectorAll<HTMLElement>("[data-i18n-title]").forEach((el) => {
+    const value = text(el.dataset.i18nTitle);
+    if (value !== null) el.title = value;
+  });
+}

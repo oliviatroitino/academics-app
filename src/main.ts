@@ -6,6 +6,14 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { parseIcs, type CalendarEvent } from "./ics-parser";
+import {
+  applyStaticText,
+  defaultLanguage,
+  locale,
+  setLanguage,
+  t,
+  type Language,
+} from "./i18n";
 
 // --- Types mirroring src-tauri/src/lib.rs -----------------------------
 
@@ -27,6 +35,8 @@ interface Course {
   available: string | null;
   /** Professor names from Blackboard; `professor`, if set, overrides them. */
   instructors: string[];
+  /** Index into COURSE_COLORS, given once and kept so colours never shuffle. */
+  color: number | null;
 }
 
 /** As returned by the `blackboard_course_details` command. */
@@ -52,6 +62,8 @@ interface AppConfig {
   hidden_course_ids: string[];
   shown_course_ids: string[];
   notified_keys: string[];
+  /** "en" or "es"; null means follow the computer's language. */
+  language: Language | null;
 }
 
 // --- State ---------------------------------------------------------------
@@ -64,6 +76,7 @@ let config: AppConfig = {
   hidden_course_ids: [],
   shown_course_ids: [],
   notified_keys: [],
+  language: null,
 };
 let events: CalendarEvent[] = [];
 /** Course id the dashboard is filtered to, or null for all courses. */
@@ -88,6 +101,8 @@ const SYNC_EVERY_MINUTES = 30;
 let autoSyncTimer: number | null = null;
 /** True while a calendar sync is running, so the timer never overlaps one. */
 let syncing = false;
+/** When the last successful sync finished, for the "Synced 14:02" line. */
+let lastSynced: Date | null = null;
 
 // --- Elements --------------------------------------------------------------
 
@@ -105,6 +120,7 @@ const blackboardUrlInput = document.querySelector<HTMLInputElement>("#blackboard
 const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button")!;
 const signInStatus = document.querySelector<HTMLParagraphElement>("#sign-in-status")!;
 const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
+const languageSelect = document.querySelector<HTMLSelectElement>("#language-select")!;
 const matchStatus = document.querySelector<HTMLParagraphElement>("#match-status")!;
 const coursesList = document.querySelector<HTMLDivElement>("#courses-list")!;
 
@@ -113,6 +129,7 @@ const coursesList = document.querySelector<HTMLDivElement>("#courses-list")!;
 async function loadConfig(): Promise<void> {
   config = await invoke<AppConfig>("load_config");
   icsUrlInput.value = config.ics_url ?? "";
+  if (assignCourseColors()) await saveConfig();
   blackboardUrlInput.value = blackboardBase();
 }
 
@@ -235,7 +252,7 @@ async function signIn(): Promise<void> {
   try {
     baseUrl = new URL(blackboardUrlInput.value.trim()).origin;
   } catch {
-    signInStatus.textContent = "That doesn't look like a web address, e.g. https://ucjc.blackboard.com";
+    signInStatus.textContent = t().signInBadUrl;
     return;
   }
   if (baseUrl !== config.blackboard_url) {
@@ -250,13 +267,13 @@ async function signIn(): Promise<void> {
       return;
     }
     await invoke("blackboard_open_sign_in", { baseUrl });
-    signInStatus.textContent = "Sign in in the Blackboard window. It closes by itself once you're in.";
+    signInStatus.textContent = t().signInWaiting;
 
     // Check every 2 seconds, for up to 10 minutes, whether sign-in worked.
     for (let i = 0; i < 300; i++) {
       await sleep(2000);
       if (!(await invoke<boolean>("blackboard_sign_in_is_open"))) {
-        signInStatus.textContent = "The sign-in window was closed before signing in finished.";
+        signInStatus.textContent = t().signInWindowClosed;
         return;
       }
       if (await checkSession().catch(() => false)) {
@@ -265,9 +282,9 @@ async function signIn(): Promise<void> {
         return;
       }
     }
-    signInStatus.textContent = "Stopped waiting after 10 minutes. Press Sign in to try again.";
+    signInStatus.textContent = t().signInTimeout;
   } catch (err) {
-    signInStatus.textContent = `Couldn't open the sign-in window: ${err}`;
+    signInStatus.textContent = t().signInOpenFailed(String(err));
   } finally {
     signInButton.disabled = false;
   }
@@ -276,7 +293,7 @@ async function signIn(): Promise<void> {
 async function signOut(): Promise<void> {
   try {
     await invoke("blackboard_sign_out");
-    showGate("Signed out.");
+    showGate(t().signedOut);
   } catch (err) {
     syncStatus.textContent = `${err}`;
   }
@@ -302,6 +319,7 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       professor: old?.professor ?? null,
       topics: old?.topics ?? [],
       instructors: old?.instructors ?? [],
+      color: old?.color ?? null,
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
@@ -351,17 +369,17 @@ async function matchCourses(): Promise<void> {
       baseUrl: blackboardBase(),
     });
     applyBlackboardCourses(fetched);
+    assignCourseColors();
     await saveConfig();
     renderAll();
     void loadCourseDetails(config.courses.filter(isShown));
     const left = unmatchedCount();
-    matchStatus.textContent =
-      left > 0 ? `${left} deadline${left === 1 ? "" : "s"} couldn't be matched to a course.` : "";
+    matchStatus.textContent = left > 0 ? t().unmatched(left) : "";
   } catch (err) {
     if (String(err) === "NOT_SIGNED_IN") {
-      showGate("Your Blackboard session ended. Sign in again.");
+      showGate(t().sessionEnded);
     } else {
-      matchStatus.textContent = `Couldn't update courses from Blackboard: ${err}`;
+      matchStatus.textContent = t().coursesUpdateFailed(String(err));
     }
   } finally {
     matching = false;
@@ -370,71 +388,158 @@ async function matchCourses(): Promise<void> {
 
 async function syncCalendar(): Promise<void> {
   if (!config.ics_url) {
-    syncStatus.textContent = "Add your calendar link first.";
+    syncStatus.textContent = t().addLinkFirst;
     return;
   }
 
   if (syncing) return;
   syncing = true;
   syncButton.disabled = true;
-  syncStatus.textContent = "Syncing…";
+  syncStatus.textContent = t().syncing;
   try {
     const raw = await invoke<string>("fetch_text", { url: config.ics_url });
     events = parseIcs(raw);
     renderAll();
     await sendReminders();
-    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    syncStatus.textContent = `Synced ${time}`;
-    syncStatus.title = `${events.length} events. Syncs again every ${SYNC_EVERY_MINUTES} minutes.`;
+    lastSynced = new Date();
+    renderSyncStatus();
     // New deadlines that aren't in any course yet: ask Blackboard again.
     if (unmatchedCount() > 0) void matchCourses();
   } catch (err) {
-    syncStatus.textContent = `Sync failed: ${err}`;
+    syncStatus.textContent = t().syncFailed(String(err));
+    syncStatus.title = "";
   } finally {
     syncing = false;
     syncButton.disabled = false;
   }
 }
 
+// --- Language ----------------------------------------------------------------
+
+/** Applies the chosen (or the computer's) language everywhere, including the
+ *  menu bar / tray menu. */
+function applyLanguage(): void {
+  const language = config.language ?? defaultLanguage();
+  setLanguage(language);
+  languageSelect.value = language;
+  applyStaticText();
+  renderSyncStatus();
+  renderAll();
+  void invoke("set_tray_labels", {
+    labels: {
+      open: t().trayOpen,
+      sync: t().traySync,
+      login: t().trayLogin,
+      quit: t().trayQuit,
+    },
+  }).catch(() => {
+    // No tray on this platform: nothing to relabel.
+  });
+}
+
+function renderSyncStatus(): void {
+  if (!lastSynced) return;
+  syncStatus.textContent = t().synced(formatTime(lastSynced));
+  syncStatus.title = t().syncedDetail(events.length, SYNC_EVERY_MINUTES);
+}
+
+// --- Dates -------------------------------------------------------------------
+
+function formatTime(date: Date): string {
+  return date.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+}
+
+/** "Thu 10 Dec" / "jue, 10 dic" (adds the year only if it isn't this year). */
+function formatDay(date: Date): string {
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(locale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+function addDays(date: Date, days: number): Date {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+/** All-day items are overdue once their day has passed; timed ones once their time has. */
+function isOverdue(event: CalendarEvent): boolean {
+  return event.allDay ? event.start < startOfToday() : event.start < new Date();
+}
+
+type Group = "overdue" | "today" | "tomorrow" | "week" | "later";
+
+function groupOf(event: CalendarEvent): Group {
+  const today = startOfToday();
+  if (isOverdue(event)) return "overdue";
+  if (event.start < addDays(today, 1)) return "today";
+  if (event.start < addDays(today, 2)) return "tomorrow";
+  if (event.start < addDays(today, 7)) return "week";
+  return "later";
+}
+
+function groupTitle(group: Group): string {
+  const titles: Record<Group, string> = {
+    overdue: t().groupOverdue,
+    today: t().groupToday,
+    tomorrow: t().groupTomorrow,
+    week: t().groupWeek,
+    later: t().groupLater,
+  };
+  return titles[group];
+}
+
+/** Under Today / Tomorrow only the time is needed; elsewhere the day too. */
+function formatDue(event: CalendarEvent, group: Group | null): string {
+  const timeOnly = group === "today" || group === "tomorrow";
+  if (event.allDay) return timeOnly ? t().allDay : formatDay(event.start);
+  const time = formatTime(event.start);
+  return timeOnly ? time : `${formatDay(event.start)}, ${time}`;
+}
+
 // --- Dashboard ---------------------------------------------------------------
 
-function renderAssignmentRow(event: CalendarEvent): HTMLDivElement {
-  const now = new Date();
-  const startOfTomorrow = startOfToday();
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
+/** `group` is null for rows in "Past deadlines". */
+function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDivElement {
   const done = isDone(event);
   const row = document.createElement("div");
   row.className = "assignment";
   if (done) row.classList.add("done");
-  else if (event.start < now) row.classList.add("overdue");
-  else if (event.start < startOfTomorrow) row.classList.add("today");
+  else if (group === "overdue") row.classList.add("overdue");
+  else if (group === "today") row.classList.add("today");
+
+  const course = courseForEvent(event);
+  if (course) row.style.setProperty("--course-color", courseColor(course));
 
   const left = document.createElement("div");
+  left.className = "left";
   const title = document.createElement("div");
   title.className = "title";
   title.textContent = event.summary;
   left.appendChild(title);
 
-  const course = courseForEvent(event);
   if (course) {
     const courseLine = document.createElement("div");
     courseLine.className = "course";
+    const dot = document.createElement("span");
+    dot.className = "course-dot";
     const prof = professorFor(course);
-    courseLine.textContent = prof ? `${course.name} · ${prof}` : course.name;
+    courseLine.append(dot, prof ? `${course.name} · ${prof}` : course.name);
     left.appendChild(courseLine);
   }
 
   const due = document.createElement("div");
   due.className = "due";
-  due.textContent = event.allDay
-    ? event.start.toLocaleDateString()
-    : event.start.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  due.textContent = formatDue(event, group);
 
   const doneButton = document.createElement("button");
   doneButton.type = "button";
   doneButton.className = "done-button";
-  doneButton.textContent = done ? "Undo" : "Done";
+  doneButton.textContent = done ? t().undo : t().done;
   doneButton.addEventListener("click", () => {
     void toggleDone(event);
   });
@@ -453,7 +558,10 @@ function renderAssignments(): void {
   assignmentsList.innerHTML = "";
 
   if (events.length === 0) {
-    assignmentsList.innerHTML = '<p class="hint">Nothing here yet — try Sync now.</p>';
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = lastSynced ? t().nothingYet : t().noCalendarYet;
+    assignmentsList.appendChild(empty);
     return;
   }
 
@@ -462,12 +570,15 @@ function renderAssignments(): void {
   if (selected) {
     const banner = document.createElement("div");
     banner.className = "filter-banner";
+    banner.style.setProperty("--course-color", courseColor(selected));
     const label = document.createElement("span");
-    label.textContent = `Showing only ${selected.name}`;
+    const dot = document.createElement("span");
+    dot.className = "course-dot";
+    label.append(dot, t().showingOnly(selected.name));
     const clear = document.createElement("button");
     clear.type = "button";
     clear.className = "link-button";
-    clear.textContent = "Show all";
+    clear.textContent = t().showAll;
     clear.addEventListener("click", () => {
       selectedCourseId = null;
       renderAll();
@@ -476,18 +587,27 @@ function renderAssignments(): void {
     assignmentsList.appendChild(banner);
   }
 
-  // Main list: not done, and either upcoming or missed in the last OVERDUE_DAYS.
-  const cutoff = startOfToday();
-  cutoff.setDate(cutoff.getDate() - OVERDUE_DAYS);
+  // Main list: not done, and either upcoming or missed in the last OVERDUE_DAYS,
+  // under Overdue / Today / Tomorrow / Next 7 days / Later headings.
+  const cutoff = addDays(startOfToday(), -OVERDUE_DAYS);
   const active = events.filter((e) => !isDone(e) && e.start >= cutoff && matchesFilter(e));
 
   if (active.length === 0) {
     const empty = document.createElement("p");
     empty.className = "hint";
-    empty.textContent = "Nothing due right now.";
+    empty.textContent = t().nothingDue;
     assignmentsList.appendChild(empty);
   }
-  for (const event of active) assignmentsList.appendChild(renderAssignmentRow(event));
+  const groups: Group[] = ["overdue", "today", "tomorrow", "week", "later"];
+  for (const group of groups) {
+    const items = active.filter((e) => groupOf(e) === group);
+    if (items.length === 0) continue;
+    const heading = document.createElement("h3");
+    heading.className = `group-heading group-${group}`;
+    heading.textContent = groupTitle(group);
+    assignmentsList.appendChild(heading);
+    for (const event of items) assignmentsList.appendChild(renderAssignmentRow(event, group));
+  }
 
   // Done items move here, newest first, so they can be undone.
   const doneEvents = events
@@ -501,9 +621,9 @@ function renderAssignments(): void {
       pastOpen = past.open;
     });
     const summary = document.createElement("summary");
-    summary.textContent = `Past deadlines (${doneEvents.length})`;
+    summary.textContent = t().pastDeadlines(doneEvents.length);
     past.appendChild(summary);
-    for (const event of doneEvents) past.appendChild(renderAssignmentRow(event));
+    for (const event of doneEvents) past.appendChild(renderAssignmentRow(event, null));
     assignmentsList.appendChild(past);
   }
 }
@@ -571,8 +691,8 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
   button.type = "button";
   button.className = "course-menu-button";
   button.textContent = "⋯";
-  button.title = "More";
-  button.setAttribute("aria-label", `More options for ${course.name}`);
+  button.title = t().more;
+  button.setAttribute("aria-label", t().moreFor(course.name));
   button.addEventListener("click", (e) => {
     e.stopPropagation(); // don't also filter by this course
     const wasOpen = wrapper.querySelector(".course-menu") !== null;
@@ -584,7 +704,7 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
     const item = document.createElement("button");
     item.type = "button";
     const shown = isShown(course);
-    item.textContent = shown ? "Hide course" : "Show course";
+    item.textContent = shown ? t().hideCourse : t().showCourse;
     item.addEventListener("click", (event) => {
       event.stopPropagation();
       closeCourseMenus();
@@ -597,12 +717,53 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
   return wrapper;
 }
 
+// --- Course colours ----------------------------------------------------------
+
+/** Distinct colours that read well on light and dark backgrounds. Red is left
+ *  out so a course never looks like the "overdue" colour. */
+const COURSE_COLORS = [
+  "#0a84ff", // blue
+  "#30a46c", // green
+  "#f76b15", // orange
+  "#8e4ec6", // purple
+  "#12a594", // teal
+  "#d6409f", // pink
+  "#e2a336", // amber
+  "#3e63dd", // indigo
+  "#00a2c7", // cyan
+  "#978365", // bronze
+  "#6e56cf", // violet
+];
+
+/** Gives each shown course without a colour the least-used one, so the
+ *  courses you see differ as much as possible. Returns true if any changed. */
+function assignCourseColors(): boolean {
+  const used = new Array(COURSE_COLORS.length).fill(0);
+  for (const c of config.courses) {
+    if (c.color !== null && isShown(c)) used[c.color % COURSE_COLORS.length]++;
+  }
+  let changed = false;
+  for (const c of config.courses) {
+    if (c.color !== null) continue;
+    const least = used.indexOf(Math.min(...used));
+    c.color = least;
+    if (isShown(c)) used[least]++;
+    changed = true;
+  }
+  return changed;
+}
+
+function courseColor(course: Course): string {
+  return COURSE_COLORS[(course.color ?? 0) % COURSE_COLORS.length];
+}
+
 function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   const entry = document.createElement("div");
   entry.className = "course-entry";
+  entry.style.setProperty("--course-color", courseColor(course));
   if (past) entry.classList.add("past-course");
   if (course.id === selectedCourseId) entry.classList.add("selected");
-  entry.title = "Click to show only this course's deadlines";
+  entry.title = t().filterByCourse;
   entry.addEventListener("click", () => {
     selectedCourseId = selectedCourseId === course.id ? null : course.id;
     renderAll();
@@ -616,7 +777,7 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   const count = document.createElement("div");
   count.className = "count";
   const n = upcomingCount(course);
-  count.textContent = n === 0 ? "nothing due" : `${n} upcoming`;
+  count.textContent = n === 0 ? t().nothingDueShort : t().upcomingCount(n);
   const headerRight = document.createElement("div");
   headerRight.className = "course-header-right";
   headerRight.append(count, renderCourseMenuButton(course));
@@ -629,7 +790,7 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   const professor = document.createElement("input");
   professor.type = "text";
   professor.className = "professor-input";
-  professor.placeholder = "Add professor";
+  professor.placeholder = t().addProfessor;
   professor.value = professorFor(course) ?? "";
   professor.addEventListener("click", (e) => e.stopPropagation());
   professor.addEventListener("keydown", (e) => {
@@ -653,7 +814,7 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
       else topicsOpen.delete(course.id);
     });
     const summary = document.createElement("summary");
-    summary.textContent = `Topics (${course.topics.length})`;
+    summary.textContent = t().topics(course.topics.length);
     topics.appendChild(summary);
     const list = document.createElement("ol");
     for (const topic of course.topics) {
@@ -679,7 +840,10 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
 function renderCourses(): void {
   coursesList.innerHTML = "";
   if (config.courses.length === 0) {
-    coursesList.innerHTML = '<p class="hint">Loading your courses from Blackboard…</p>';
+    const loading = document.createElement("p");
+    loading.className = "hint";
+    loading.textContent = t().loadingCourses;
+    coursesList.appendChild(loading);
     return;
   }
 
@@ -693,7 +857,7 @@ function renderCourses(): void {
   if (shown.length === 0) {
     const empty = document.createElement("p");
     empty.className = "hint";
-    empty.textContent = "No current courses found.";
+    empty.textContent = t().noCurrentCourses;
     coursesList.appendChild(empty);
   }
   for (const course of shown) coursesList.appendChild(renderCourseEntry(course, false));
@@ -702,7 +866,7 @@ function renderCourses(): void {
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "link-button course-group-toggle";
-    toggle.textContent = showPastCourses ? "Hide past courses" : `Show past courses (${past.length})`;
+    toggle.textContent = showPastCourses ? t().hidePastCourses : t().showPastCourses(past.length);
     toggle.addEventListener("click", () => {
       showPastCourses = !showPastCourses;
       renderCourses();
@@ -767,20 +931,20 @@ async function sendReminders(): Promise<void> {
 
   const describe = (e: CalendarEvent) => {
     const course = courseForEvent(e)?.name;
-    const time = e.allDay ? "" : ` (${e.start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`;
+    const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
     return `${e.summary}${time}${course ? ` — ${course}` : ""}`;
   };
 
   if (dueToday.length > 0) {
     sendNotification({
-      title: dueToday.length === 1 ? "Due today" : `${dueToday.length} things due today`,
+      title: t().notifyDueToday(dueToday.length),
       body: dueToday.map(describe).join("\n"),
     });
     for (const e of dueToday) config.notified_keys.push(`${e.uid}|today`);
   }
   if (dueTomorrow.length > 0) {
     sendNotification({
-      title: dueTomorrow.length === 1 ? "Due tomorrow" : `${dueTomorrow.length} things due tomorrow`,
+      title: t().notifyDueTomorrow(dueTomorrow.length),
       body: dueTomorrow.map(describe).join("\n"),
     });
     for (const e of dueTomorrow) config.notified_keys.push(`${e.uid}|tomorrow`);
@@ -794,7 +958,7 @@ icsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const link = icsUrlInput.value.trim();
   if (!link) {
-    settingsStatus.textContent = "Paste your calendar link first.";
+    settingsStatus.textContent = t().pasteLinkFirst;
     return;
   }
   config.ics_url = link;
@@ -833,10 +997,17 @@ void listen("tray-sync", () => {
   void syncCalendar();
 });
 
+languageSelect.addEventListener("change", async () => {
+  config.language = languageSelect.value as Language;
+  await saveConfig();
+  applyLanguage();
+});
+
 window.addEventListener("DOMContentLoaded", async () => {
   await loadConfig();
+  applyLanguage();
   startBackgroundWork();
-  showGate("Checking your Blackboard sign-in…");
+  showGate(t().signInChecking);
   signInButton.disabled = true;
   try {
     if (await checkSession()) {
@@ -845,7 +1016,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       showGate("");
     }
   } catch (err) {
-    showGate(`Couldn't reach Blackboard: ${err}`);
+    showGate(t().cantReachBlackboard(String(err)));
   } finally {
     signInButton.disabled = false;
   }
