@@ -1,13 +1,59 @@
 # Academics
 
-A desktop app that pulls your Blackboard (UCJC) assignments and course
-information into one place: deadlines from your personal calendar feed,
-course/professor info entered by hand for now.
+A desktop app that puts your Blackboard (UCJC) deadlines and courses in one
+place. Deadlines come from your personal Blackboard calendar feed; each one
+is matched to its course through your Blackboard account.
 
-Built with [Tauri](https://tauri.app) — a TypeScript/HTML/CSS frontend
-(plain, no framework) talking to a small Rust backend.
+Built with [Tauri](https://tauri.app): a TypeScript/HTML/CSS frontend
+(plain, no framework) talking to a small Rust backend. Runs on macOS today;
+Windows, Android and iOS are planned (see [PLAN.md](PLAN.md), Step 5).
 
-## First-time setup on your Mac
+## What it does
+
+- **Sign in to Blackboard** once in a window the app opens. The app opens
+  only when signed in; **Sign out** is at the top right.
+- **Upcoming deadlines** from your calendar, with overdue (last 7 days) in red
+  and due-today in orange. **Done** moves an item into a collapsed
+  "Past deadlines" section, where **Undo** brings it back.
+- **Courses** from Blackboard, matched to deadlines exactly. Only this
+  academic year's courses are shown; the rest are under "Show past courses".
+  The **⋯** menu on a course moves it between the two if the automatic split
+  gets one wrong. Type a professor under each course; click a course to see
+  only its deadlines.
+- **Sync** at launch and every 30 minutes, plus **Sync now** next to "Upcoming".
+- **Reminders**: one notification the day before a deadline and one on the
+  day, never repeated. Items marked Done are skipped.
+- **Menu bar / tray**: closing the window keeps the app running in the menu
+  bar, so sync and reminders continue. Its menu has Open, Sync now,
+  **Start at login** and Quit.
+
+## Getting your Blackboard calendar link
+
+1. Log into Blackboard and open **Calendario**.
+2. Click **Ajustes del calendario**.
+3. Click the **···** menu in the top right, then **Compartir calendario**.
+4. Copy the link it gives you.
+5. Paste it into the "Calendar link" box the app shows the first time, and
+   press **Save**. To change it later, click **Calendar link** at the top right.
+
+That link is effectively a password: anyone who has it can read your
+calendar. It's stored only in a local config file on your machine (Tauri's
+app-data directory, `~/Library/Application Support/com.olivia.academicsapp`
+on macOS), and only ever sent to Blackboard itself.
+
+## How course matching works
+
+The calendar feed doesn't name the course of a deadline. Each event's `UID`
+does contain its Blackboard gradebook item id
+(`…GradableItem-_1524007_1`). After you sign in, the app reads your course
+list and each course's gradebook items from Blackboard's REST API
+(`/learn/api/public/v1/…`), using the sign-in window's cookies, and matches
+the ids. The Blackboard window gets no access to the app's own commands.
+
+A course counts as current when its Blackboard code starts with this
+academic year (e.g. `2026-27_…`, September to August).
+
+## Development setup (macOS)
 
 You'll need three things installed. If you already have them, skip ahead.
 
@@ -25,8 +71,7 @@ You'll need three things installed. If you already have them, skip ahead.
 
    Restart your terminal afterwards so `cargo` is on your `PATH`.
 
-3. **Node.js** (v18 or newer) — if you don't already have it, the easiest
-   route is [nvm](https://github.com/nvm-sh/nvm) or just downloading it from
+3. **Node.js** (v18 or newer), from [nvm](https://github.com/nvm-sh/nvm) or
    [nodejs.org](https://nodejs.org).
 
 Then, from this project folder:
@@ -36,62 +81,48 @@ npm install
 npm run tauri dev
 ```
 
-The first `cargo` build will take a few minutes while it compiles Tauri's
-dependencies — that's normal, and only happens once (later builds are
-incremental). A window should open once it's done.
+The first build takes a few minutes while Tauri's dependencies compile;
+later builds take seconds. Changes to `src/` reload the window instantly;
+changes to `src-tauri/` rebuild and restart the app.
 
-## Getting your Blackboard calendar link
+Quit the installed Academics app before running the dev version: only one
+copy runs at a time, so the dev launch would just show the installed one.
 
-1. Log into Blackboard and open **Calendario**.
-2. Click **Ajustes del calendario**.
-3. Click the **···** menu in the top right, then **Compartir calendario**.
-4. Copy the link it gives you.
-5. Paste it into the "Calendar feed" box at the top of the app and hit Save,
-   then **Sync now**.
+## Building and installing the app
 
-That link is effectively a password — anyone who has it can read your
-calendar. It's stored only in a local config file on your machine (via
-Tauri's app-data directory), never sent anywhere except back to Blackboard
-itself when the app fetches it.
+```sh
+npm run tauri build -- --bundles app
+cp -R src-tauri/target/release/bundle/macos/Academics.app /Applications/
+```
 
-## What's here and what isn't yet
+Replace the old copy in Applications when updating (quit it first). Turn on
+**Start at login** from the installed app's menu bar icon, not from the dev
+version: the dev version only works while `npm run tauri dev` is running.
 
-Working now:
-- Saving your calendar feed URL locally.
-- Fetching and parsing it (hand-written `.ics` parser in
-  `src/ics-parser.ts` — no external dependency for this).
-- A dashboard of upcoming events, with overdue/due-today highlighted.
-- A native notification when something's due today, on each sync.
-- Manually adding courses with a professor name.
+## Versions and branches
 
-Not built yet, on purpose — these were the next planned steps when this
-scaffold was handed off:
-- **Course topics/professor auto-fill.** Confirmed feasible: each course's
-  Blackboard "Contenido" page has a "Profesores del curso" section and a
-  "Contenido del curso" list with per-topic descriptions. The plan is an
-  embedded Blackboard login inside the app (you sign in once, same as a
-  browser) that reads those pages — this needs a webview component added to
-  the Rust side, which is a bigger chunk of work than what's here.
-- **Automatic/background sync or scheduled reminders** — right now, sync is
-  manual (the "Sync now" button); nothing runs on a timer yet.
-- **Verifying the calendar feed's actual field layout.** The parser has
-  never seen a real Blackboard feed (the URL is yours alone to hold) —
-  matching assignments to course names (`guessedCourseName` in
-  `src/ics-parser.ts`) is a best-effort guess based on common Blackboard
-  conventions, worth checking against your real data and adjusting.
+- `main` always builds and works. New work happens on `feature/…`, `fix/…`
+  or `docs/…` branches and is merged through a pull request.
+- Commit messages start with `feat:`, `fix:`, `docs:` or `chore:`.
+- Versions follow `MAJOR.MINOR.PATCH` and are tagged `vX.Y.Z` on `main`.
+  The version number lives in `package.json`, `src-tauri/Cargo.toml` and
+  `src-tauri/tauri.conf.json`; keep all three in step.
 
 ## Project layout
 
 ```
 src/                  Frontend (TypeScript, no framework)
-  main.ts             App logic: syncing, rendering, notifications
-  ics-parser.ts        Hand-written .ics parser
+  main.ts             Sign-in screen, syncing, dashboard, courses, reminders
+  ics-parser.ts       Hand-written .ics parser (reads the gradebook id from UID)
   styles.css
 index.html
 
 src-tauri/            Rust backend
-  src/lib.rs           Commands: load_config, save_config, fetch_text
+  src/lib.rs          Config file, feed fetching, Blackboard sign-in window and
+                      REST API calls, menu bar / tray, start at login
   Cargo.toml
-  tauri.conf.json      App config (window size, bundle identifier, etc.)
-  capabilities/        What the frontend is allowed to do
+  tauri.conf.json     App config (name, window, bundle identifier)
+  capabilities/       What the main window is allowed to do
+
+PLAN.md               Roadmap and progress
 ```
