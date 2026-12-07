@@ -20,8 +20,17 @@ const en = {
   signInTitle: "Sign in to Blackboard",
   signInHint:
     "The app uses your Blackboard account to find which course each deadline belongs to. " +
-    "Press Sign in, then sign in as usual in the window that opens. It closes by itself once you're in.",
+    "Type your university username and password to sign in automatically, or leave them empty " +
+    "and sign in yourself in the window that opens.",
   signInButton: "Sign in",
+  username: "University username",
+  password: "Password",
+  rememberLogin: "Remember on this computer (saved in the Keychain)",
+  savedLoginAs: (user: string) => `Signs in automatically as ${user}.`,
+  forgetLogin: "Forget saved login",
+  signingIn: "Signing in to Blackboard…",
+  autoSignInFailed:
+    "Couldn't sign in automatically. Finish in the Blackboard window, or forget the saved login if your password changed.",
   signInChecking: "Checking your Blackboard sign-in…",
   signInBadUrl: "That doesn't look like a web address, e.g. https://ucjc.blackboard.com",
   signInWaiting: "Sign in in the Blackboard window. It closes by itself once you're in.",
@@ -101,8 +110,17 @@ const es: Strings = {
   signInTitle: "Inicia sesión en Blackboard",
   signInHint:
     "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
-    "Pulsa Iniciar sesión y entra como siempre en la ventana que se abre. Se cierra sola cuando hayas entrado.",
+    "Escribe tu usuario y contraseña de la universidad para entrar automáticamente, o déjalos vacíos " +
+    "y entra tú en la ventana que se abre.",
   signInButton: "Iniciar sesión",
+  username: "Usuario de la universidad",
+  password: "Contraseña",
+  rememberLogin: "Recordar en este ordenador (se guarda en el Llavero)",
+  savedLoginAs: (user) => `Inicia sesión automáticamente como ${user}.`,
+  forgetLogin: "Olvidar inicio de sesión",
+  signingIn: "Iniciando sesión en Blackboard…",
+  autoSignInFailed:
+    "No se pudo iniciar sesión automáticamente. Termina en la ventana de Blackboard, u olvida el inicio de sesión guardado si cambiaste la contraseña.",
   signInChecking: "Comprobando tu sesión de Blackboard…",
   signInBadUrl: "Eso no parece una dirección web, p. ej. https://ucjc.blackboard.com",
   signInWaiting: "Inicia sesión en la ventana de Blackboard. Se cierra sola cuando hayas entrado.",

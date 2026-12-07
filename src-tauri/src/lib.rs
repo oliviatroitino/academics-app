@@ -469,23 +469,266 @@ async fn blackboard_course_details(
     })
 }
 
-/// Opens (or brings forward) a window showing Blackboard, to sign in there.
+// --- Saved Blackboard login --------------------------------------------------
+//
+// macOS only offers saved passwords to Safari and to apps the website itself
+// has linked, so the app keeps its own copy: in the macOS Keychain (Windows:
+// Credential Manager), never in config.json. When the sign-in window loads the
+// login page, the app fills the username and password in and submits the form.
+//
+// The login is only ever typed into the app's own sign-in screen and filled
+// into pages on the Blackboard site or the university's own domain (see
+// `may_fill_login`), never sent anywhere else.
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedLogin {
+    pub username: String,
+    pub password: String,
+}
+
+/// A login typed without "Remember", used for the current sign-in window only.
+#[derive(Default)]
+struct OneTimeLogin(std::sync::Mutex<Option<SavedLogin>>);
+
+#[cfg(desktop)]
+const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.blackboard";
+#[cfg(desktop)]
+const KEYCHAIN_ACCOUNT: &str = "login";
+
+/// The university's own domain, whose login page Blackboard sends you to.
+const UNIVERSITY_DOMAIN: &str = "ucjc.edu";
+
+#[cfg(desktop)]
+fn keychain_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
+        .map_err(|e| format!("couldn't open the Keychain: {e}"))
+}
+
+fn load_saved_login() -> Option<SavedLogin> {
+    #[cfg(desktop)]
+    {
+        let json = keychain_entry().ok()?.get_password().ok()?;
+        serde_json::from_str(&json).ok()
+    }
+    #[cfg(mobile)]
+    None
+}
+
+/// The saved username, if a login is saved (the password never leaves Rust).
 #[tauri::command]
-async fn blackboard_open_sign_in(app: AppHandle, base_url: String) -> Result<(), String> {
+fn saved_login_username() -> Option<String> {
+    load_saved_login().map(|login| login.username)
+}
+
+#[tauri::command]
+fn save_login(username: String, password: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let json = serde_json::to_string(&SavedLogin { username, password })
+            .map_err(|e| e.to_string())?;
+        keychain_entry()?
+            .set_password(&json)
+            .map_err(|e| format!("couldn't save to the Keychain: {e}"))
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (username, password);
+        Err("saving a login isn't available on this device yet".into())
+    }
+}
+
+#[tauri::command]
+fn forget_login() -> Result<(), String> {
+    #[cfg(desktop)]
+    match keychain_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("couldn't remove the saved login: {e}")),
+    }
+    #[cfg(mobile)]
+    Ok(())
+}
+
+/// Only fill the login into HTTPS pages on the Blackboard site itself or on
+/// the university's domain (and its subdomains).
+fn may_fill_login(url: &Url, blackboard_host: &str) -> bool {
+    let Some(host) = url.host_str() else { return false };
+    url.scheme() == "https"
+        && (host == blackboard_host
+            || host == UNIVERSITY_DOMAIN
+            || host.ends_with(&format!(".{UNIVERSITY_DOMAIN}")))
+}
+
+/// JavaScript that waits up to 5 s for a visible password field, fills it and
+/// the username field before it, and submits the form. It tries once per
+/// sign-in window, so a wrong password doesn't loop.
+///
+/// Uses plain `for` loops only: UCJC's login page loads Prototype.js, which
+/// replaces `Array.prototype.find/filter/map` with versions that break on
+/// lists of page elements.
+fn fill_login_script(login: &SavedLogin) -> String {
+    let login_json = serde_json::to_string(login).unwrap_or_else(|_| "null".into());
+    format!(
+        r#"(function (login) {{
+  if (!login || sessionStorage.getItem("academicsAutofill") === "tried") return;
+  function visible(el) {{ return el.offsetParent !== null || el.getClientRects().length > 0; }}
+  function setValue(el, value) {{
+    var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", {{ bubbles: true }}));
+    el.dispatchEvent(new Event("change", {{ bubbles: true }}));
+  }}
+  function fill() {{
+    var i, password = null, username = null;
+    var passwords = document.querySelectorAll("input[type=password]");
+    for (i = 0; i < passwords.length; i++) {{
+      if (visible(passwords[i])) {{ password = passwords[i]; break; }}
+    }}
+    if (!password) return false;
+    var scope = password.form || document;
+    var inputs = scope.querySelectorAll("input");
+    for (i = 0; i < inputs.length; i++) {{
+      var el = inputs[i];
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      if (visible(el) && (type === "text" || type === "email")
+          && (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)) {{
+        username = el; // keep the last one before the password field
+      }}
+    }}
+    if (!username) return false;
+    setValue(username, login.username);
+    setValue(password, login.password);
+    sessionStorage.setItem("academicsAutofill", "tried");
+    setTimeout(function () {{
+      var submit = scope.querySelector("button[type=submit], input[type=submit]") || scope.querySelector("button");
+      if (submit) submit.click();
+      else if (password.form) password.form.submit();
+    }}, 300);
+    return true;
+  }}
+  var tries = 0;
+  var timer = setInterval(function () {{
+    tries++;
+    var finished = false;
+    try {{ finished = fill(); }} catch (e) {{ finished = true; }}
+    if (finished || tries > 25) clearInterval(timer);
+  }}, 200);
+}})({login_json});"#
+    )
+}
+
+/// Dev builds only: after 2 s, describes the page's inputs, forms and frames
+/// (types, names, ids and visibility; never values) for the debug log above.
+/// Plain loops only, for the same Prototype.js reason as `fill_login_script`.
+#[cfg(debug_assertions)]
+const DEBUG_PAGE_REPORT: &str = r##"setTimeout(function () {
+  try {
+    var all = document.querySelectorAll("input"), inputs = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      inputs.push((el.getAttribute("type") || "text") + "#" + (el.id || "") + "[" + (el.name || "") + "]"
+        + (el.offsetParent !== null ? "" : "(hidden)") + (el.form ? "" : "(noform)"));
+    }
+    var report = "frames=" + document.querySelectorAll("iframe, frame").length
+      + " forms=" + document.forms.length
+      + " autofill=" + (sessionStorage.getItem("academicsAutofill") || "none")
+      + " inputs=" + inputs.join(",");
+    location.href = "https://academics-debug.invalid/?" + encodeURIComponent(report);
+  } catch (e) {
+    location.href = "https://academics-debug.invalid/?error=" + encodeURIComponent(String(e));
+  }
+}, 2000);"##;
+
+/// Opens (or brings forward) a window showing Blackboard, to sign in there.
+///
+/// `login`: a login to fill in this time only (typed without "Remember").
+/// Without one, the saved login is used, if there is one.
+/// `visible`: false for an automatic sign-in; the frontend shows the window
+/// (`blackboard_show_sign_in`) if it doesn't finish by itself.
+#[tauri::command]
+async fn blackboard_open_sign_in(
+    app: AppHandle,
+    base_url: String,
+    login: Option<SavedLogin>,
+    visible: bool,
+) -> Result<(), String> {
+    *app.state::<OneTimeLogin>().0.lock().map_err(|e| e.to_string())? = login;
+
     if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
-        return window.set_focus().map_err(|e| e.to_string());
+        if visible {
+            window.show().map_err(|e| e.to_string())?;
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        return Ok(());
     }
     let base = parse_base_url(&base_url)?;
+    let blackboard_host = base.host_str().unwrap_or_default().to_string();
     WebviewWindowBuilder::new(&app, SIGN_IN_LABEL, WebviewUrl::External(base))
         .title("Sign in to Blackboard")
         .inner_size(900.0, 750.0)
+        .visible(visible)
+        // Dev builds only: the page reports what it contains by "navigating" to
+        // this address, which is blocked here and printed to the terminal.
+        .on_navigation(|url| {
+            #[cfg(debug_assertions)]
+            if url.host_str() == Some("academics-debug.invalid") {
+                eprintln!("[sign-in debug] {}", url.query().unwrap_or(""));
+                return false;
+            }
+            let _ = url;
+            true
+        })
+        .on_page_load(move |window, payload| {
+            #[cfg(debug_assertions)]
+            {
+                let url = payload.url();
+                eprintln!(
+                    "[sign-in debug] page {:?} {}://{}{} may_fill={}",
+                    payload.event(),
+                    url.scheme(),
+                    url.host_str().unwrap_or(""),
+                    url.path(),
+                    may_fill_login(url, &blackboard_host)
+                );
+                if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                    let _ = window.eval(DEBUG_PAGE_REPORT);
+                }
+            }
+            if payload.event() != tauri::webview::PageLoadEvent::Finished
+                || !may_fill_login(payload.url(), &blackboard_host)
+            {
+                return;
+            }
+            let one_time = window
+                .app_handle()
+                .state::<OneTimeLogin>()
+                .0
+                .lock()
+                .ok()
+                .and_then(|login| login.clone());
+            if let Some(login) = one_time.or_else(load_saved_login) {
+                let _ = window.eval(fill_login_script(&login));
+            }
+        })
         .build()
         .map(|_| ())
         .map_err(|e| format!("couldn't open sign-in window: {e}"))
 }
 
+/// Shows an automatic sign-in window that didn't finish by itself.
+#[tauri::command]
+fn blackboard_show_sign_in(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn blackboard_close_sign_in(app: AppHandle) -> Result<(), String> {
+    if let Ok(mut login) = app.state::<OneTimeLogin>().0.lock() {
+        *login = None; // forget a one-time login once signed in
+    }
     if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
         window.close().map_err(|e| e.to_string())?;
     }
@@ -634,6 +877,7 @@ pub fn run() {
     }
 
     let app = builder
+        .manage(OneTimeLogin::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -671,6 +915,10 @@ pub fn run() {
             blackboard_check_session,
             blackboard_sign_out,
             blackboard_open_sign_in,
+            blackboard_show_sign_in,
+            saved_login_username,
+            save_login,
+            forget_login,
             blackboard_close_sign_in,
             blackboard_sign_in_is_open,
             set_tray_labels

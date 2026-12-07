@@ -121,6 +121,16 @@ const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button"
 const signInStatus = document.querySelector<HTMLParagraphElement>("#sign-in-status")!;
 const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
 const languageSelect = document.querySelector<HTMLSelectElement>("#language-select")!;
+const loginFields = document.querySelector<HTMLDivElement>("#login-fields")!;
+const loginUsername = document.querySelector<HTMLInputElement>("#login-username")!;
+const loginPassword = document.querySelector<HTMLInputElement>("#login-password")!;
+const loginRemember = document.querySelector<HTMLInputElement>("#login-remember")!;
+const savedLogin = document.querySelector<HTMLParagraphElement>("#saved-login")!;
+const savedLoginText = document.querySelector<HTMLSpanElement>("#saved-login-text")!;
+const forgetLoginButton = document.querySelector<HTMLButtonElement>("#forget-login-button")!;
+
+/** Username of the login saved in the Keychain, or null if none is saved. */
+let savedUsername: string | null = null;
 const matchStatus = document.querySelector<HTMLParagraphElement>("#match-status")!;
 const coursesList = document.querySelector<HTMLDivElement>("#courses-list")!;
 
@@ -247,7 +257,18 @@ function startBackgroundWork(): void {
   startAutoSync();
 }
 
-async function signIn(): Promise<void> {
+/** Shows either the username/password fields or the "signs in as …" line. */
+async function refreshSavedLogin(): Promise<void> {
+  savedUsername = await invoke<string | null>("saved_login_username").catch(() => null);
+  loginFields.hidden = savedUsername !== null;
+  savedLogin.hidden = savedUsername === null;
+  savedLoginText.textContent = savedUsername ? t().savedLoginAs(savedUsername) : "";
+}
+
+/** `automatic`: started by the app (at launch, or when the session ended)
+ *  with a saved login. The Blackboard window then stays hidden unless the
+ *  sign-in doesn't finish by itself within 20 seconds. */
+async function signIn(automatic = false): Promise<void> {
   let baseUrl: string;
   try {
     baseUrl = new URL(blackboardUrlInput.value.trim()).origin;
@@ -266,12 +287,35 @@ async function signIn(): Promise<void> {
       enterApp();
       return;
     }
-    await invoke("blackboard_open_sign_in", { baseUrl });
-    signInStatus.textContent = t().signInWaiting;
+    // A login typed now: saved in the Keychain if "Remember" is ticked,
+    // otherwise used for this sign-in only.
+    let oneTimeLogin: { username: string; password: string } | null = null;
+    const username = loginUsername.value.trim();
+    const password = loginPassword.value;
+    if (savedUsername === null && username && password) {
+      if (loginRemember.checked) {
+        await invoke("save_login", { username, password });
+        await refreshSavedLogin();
+      } else {
+        oneTimeLogin = { username, password };
+      }
+    }
+    loginPassword.value = "";
+    const autofill = savedUsername !== null || oneTimeLogin !== null;
+    let visible = !(automatic && autofill);
+
+    await invoke("blackboard_open_sign_in", { baseUrl, login: oneTimeLogin, visible });
+    signInStatus.textContent = autofill ? t().signingIn : t().signInWaiting;
 
     // Check every 2 seconds, for up to 10 minutes, whether sign-in worked.
     for (let i = 0; i < 300; i++) {
       await sleep(2000);
+      if (!visible && i === 10) {
+        // Automatic sign-in didn't finish within 20 s: let the user see why.
+        await invoke("blackboard_show_sign_in");
+        visible = true;
+        signInStatus.textContent = t().autoSignInFailed;
+      }
       if (!(await invoke<boolean>("blackboard_sign_in_is_open"))) {
         signInStatus.textContent = t().signInWindowClosed;
         return;
@@ -378,6 +422,7 @@ async function matchCourses(): Promise<void> {
   } catch (err) {
     if (String(err) === "NOT_SIGNED_IN") {
       showGate(t().sessionEnded);
+      if (savedUsername) void signIn(true);
     } else {
       matchStatus.textContent = t().coursesUpdateFailed(String(err));
     }
@@ -1003,21 +1048,38 @@ languageSelect.addEventListener("change", async () => {
   applyLanguage();
 });
 
+forgetLoginButton.addEventListener("click", async () => {
+  try {
+    await invoke("forget_login");
+  } catch (err) {
+    signInStatus.textContent = String(err);
+  }
+  await refreshSavedLogin();
+});
+
+loginPassword.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") void signIn();
+});
+
 window.addEventListener("DOMContentLoaded", async () => {
   await loadConfig();
   applyLanguage();
+  await refreshSavedLogin();
   startBackgroundWork();
   showGate(t().signInChecking);
   signInButton.disabled = true;
+  let signInAutomatically = false;
   try {
     if (await checkSession()) {
       enterApp();
     } else {
       showGate("");
+      signInAutomatically = savedUsername !== null;
     }
   } catch (err) {
     showGate(t().cantReachBlackboard(String(err)));
   } finally {
     signInButton.disabled = false;
   }
+  if (signInAutomatically) void signIn(true);
 });

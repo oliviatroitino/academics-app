@@ -154,7 +154,8 @@ h1 {
 /* --- Controls -------------------------------------------------------------- */
 
 input[type="url"],
-input[type="text"] {
+input[type="text"],
+input[type="password"] {
   flex: 1;
   padding: 0.5rem 0.7rem;
   border-radius: 8px;
@@ -475,4 +476,27 @@ button:hover {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Username / password on the sign-in screen. */
+.login-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.saved-login {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
