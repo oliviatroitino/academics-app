@@ -121,6 +121,44 @@ iniciada, para que los recordatorios sigan llegando.
 - **Bandeja / barra de menús**: al cerrar la ventana la app sigue
   funcionando, así que la sincronización y los recordatorios continúan.
 - Selector **English / Español** arriba a la derecha.
+- **Sincronización entre tus dispositivos**: las marcas de Hecho, tus
+  entregas y exámenes propios, los ajustes de Mostrar/Ocultar asignaturas,
+  los profesores corregidos y lo leído en Novedades son iguales en todos los
+  dispositivos donde inicies sesión (Mac, Windows, iPhone). **Sincronizado**,
+  junto a **Cerrar sesión**, indica que está activa. Consulta
+  [Sincronización entre dispositivos](#sincronización-entre-dispositivos).
+
+## Sincronización entre dispositivos
+
+No hay nada que configurar: basta con iniciar sesión con tu usuario y
+contraseña en cada dispositivo. Los cambios llegan a tus otros dispositivos
+en segundos mientras la app está abierta (comprueba cada 30 segundos y al
+volver a ella).
+
+Cómo se mantiene privada:
+
+- Los datos sincronizados se **cifran en tu dispositivo** antes de enviarse,
+  con una clave que sale de tu contraseña de Blackboard y tu identificador de
+  usuario (Argon2id, lento a propósito; XChaCha20-Poly1305). El servidor solo
+  guarda datos ilegibles.
+- El servidor es una pequeña base de datos de Supabase
+  (`supabase/schema.sql`). Nunca recibe tu contraseña, tu nombre o tu
+  identificador de Blackboard, ni tus entregas; solo un identificador y un
+  token codificados, y los datos cifrados.
+- La clave derivada (nunca la contraseña) se guarda en el Llavero /
+  Administrador de credenciales. **Cerrar sesión** la borra.
+- **Contrapartida:** si esa base de datos se filtrara, alguien podría intentar
+  adivinar tu contraseña sin conexión. La clave lenta hace que cada intento
+  sea costoso, así que una contraseña fuerte está a salvo; una débil, no.
+
+Si **cambias tu contraseña de Blackboard**, inicia sesión una vez en un
+dispositivo que aún tenga la sincronización activa: pasa tus datos a la
+contraseña nueva. Si pone **Sincronización desactivada**, pasa el ratón por
+encima para ver qué hacer. Si iniciaste sesión escribiendo en la propia
+página de Blackboard (no en los campos de usuario y contraseña de la app), la
+sincronización sigue desactivada hasta que los uses.
+
+El idioma y la vista Lista / Semana / Mes se guardan en cada dispositivo.
 
 ## De dónde salen las entregas
 

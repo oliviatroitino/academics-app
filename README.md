@@ -110,6 +110,38 @@ reminders keep working.
 - **Tray / menu bar**: closing the window keeps the app running, so sync and
   reminders continue.
 - **English / Español** switch at the top right.
+- **Sync between your devices**: Done marks, your own assignments and exams,
+  Show/Hide course fixes, professor edits and Updates read marks are the same
+  on every device you sign in on (Mac, Windows, iPhone). **Synced** next to
+  **Sign out** shows it's on. See [Sync between devices](#sync-between-devices).
+
+## Sync between devices
+
+Nothing to set up: signing in with your username and password on each
+device is enough. Changes reach your other devices within seconds while the
+app is open (it checks every 30 seconds and when you switch to it).
+
+How it stays private:
+
+- The synced data is **encrypted on your device** before it's sent, with a
+  key made from your Blackboard password and user id (Argon2id, slow on
+  purpose; XChaCha20-Poly1305). The server only stores unreadable data.
+- The server is a small Supabase database (`supabase/schema.sql`). It never
+  gets your password, your name or Blackboard id, or your deadlines; only a
+  scrambled id, a scrambled token, and the encrypted data.
+- The derived key (never the password) is kept in the Keychain / Credential
+  Manager. **Sign out** forgets it.
+- **Trade-off:** if that database ever leaked, someone could try guessing your
+  password against it offline. The slow key makes each guess expensive, so a
+  strong password is safe; a weak one isn't.
+
+If you **change your Blackboard password**, sign in once on a device that
+still has sync on: it switches your synced data to the new password. If it
+says **Sync off**, hover over it for what to do. If you signed in by typing
+in Blackboard's own page (not the app's username and password fields), sync
+stays off until you sign in with them.
+
+The language and the List / Week / Month choice stay per device.
 
 ## Where deadlines come from
 

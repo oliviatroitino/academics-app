@@ -158,11 +158,13 @@ two pieces reworked.
 
 ## Back burner
 
-- [ ] **Sync between devices** (Mac, Windows, phones; about 1.5 to 2 days). Done
-      marks, own items, Show/Hide fixes, professor edits, Updates read state and
-      language, stored online under the Blackboard account (e.g. a free Supabase
-      project) and pushed to every device within seconds. Never the password or
-      the calendar link. Chosen over iCloud (Apple-only) and a one-time QR transfer.
+- [x] **Sync between devices** (done, Dec 2026). Done marks, own items,
+      Show/Hide fixes, professor edits and Updates read marks, in one encrypted
+      vault per person on Supabase (`supabase/schema.sql`). Key derived from the
+      Blackboard password + user id (Argon2id), so no extra code or account.
+      Chosen over a sync code and email codes; trade-off: a leaked database
+      could be used to guess weak passwords offline. Language and view stay
+      per device. Android: needs a place for the key (no keyring there).
 
 - [ ] **Automatic sign-in for any university, not just UCJC.** The fill-in is
       limited to `ucjc.blackboard.com` / `ucjc.edu` (`UNIVERSITY_DOMAIN` in
