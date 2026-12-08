@@ -4,6 +4,9 @@ import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
+  Schedule,
+  cancel,
+  pending,
 } from "@tauri-apps/plugin-notification";
 import { parseIcs, type CalendarEvent } from "./ics-parser";
 import {
@@ -341,6 +344,8 @@ async function toggleDone(event: CalendarEvent): Promise<void> {
   }
   await saveConfig();
   renderAll();
+  // Phones: a deadline marked Done shouldn't remind you later.
+  if (isPhone) void updateReminders();
 }
 
 function renderAll(): void {
@@ -692,7 +697,7 @@ async function syncCalendar(): Promise<void> {
     feedEvents = await loadDeadlines();
     rebuildEvents();
     renderAll();
-    await sendReminders();
+    await updateReminders();
     lastSynced = new Date();
     renderSyncStatus();
     // New deadlines that aren't in any course yet: ask Blackboard again
@@ -1328,7 +1333,7 @@ async function saveOwnItems(): Promise<void> {
   rebuildEvents();
   await saveConfig();
   renderAll();
-  await sendReminders();
+  await updateReminders();
 }
 
 // --- Courses ---------------------------------------------------------------
@@ -1935,6 +1940,91 @@ async function ensureNotificationPermission(): Promise<boolean> {
     granted = result === "granted";
   }
   return granted;
+}
+
+/** Phones schedule reminders with the phone itself, so they arrive even
+ *  when the app is closed; computers send them while the app runs. */
+async function updateReminders(): Promise<void> {
+  if (isPhone) await scheduleReminders();
+  else await sendReminders();
+}
+
+/** Hour of the "due tomorrow" (evening before) and "due today" (morning) reminders on phones. */
+const REMIND_TOMORROW_HOUR = 18;
+const REMIND_TODAY_HOUR = 9;
+/** iOS keeps at most 64 scheduled notifications per app. */
+const MAX_SCHEDULED = 60;
+
+/** Phones: replaces all scheduled reminders with fresh ones, one per day
+ *  with deadlines: "due tomorrow" at 18:00 the evening before, and "due
+ *  today" at 9:00 (only for deadlines still ahead at 9:00). Done items
+ *  are left out. Runs after every sync, Done and edit. */
+async function scheduleReminders(): Promise<void> {
+  const now = new Date();
+  const byDay = new Map<string, CalendarEvent[]>();
+  for (const e of events) {
+    if (isDone(e) || e.start <= now) continue;
+    const key = isoDate(e.start);
+    const list = byDay.get(key) ?? [];
+    list.push(e);
+    byDay.set(key, list);
+  }
+
+  const describe = (e: CalendarEvent) => {
+    const course = courseForEvent(e)?.name;
+    const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
+    return `${e.summary}${time}${course ? ` — ${course}` : ""}`;
+  };
+
+  const planned: { at: Date; title: string; body: string }[] = [];
+  for (const dayEvents of byDay.values()) {
+    const day = new Date(dayEvents[0].start);
+    day.setHours(0, 0, 0, 0);
+
+    const eveningBefore = new Date(day);
+    eveningBefore.setDate(eveningBefore.getDate() - 1);
+    eveningBefore.setHours(REMIND_TOMORROW_HOUR, 0, 0, 0);
+    if (eveningBefore > now) {
+      planned.push({
+        at: eveningBefore,
+        title: t().notifyDueTomorrow(dayEvents.length),
+        body: dayEvents.map(describe).join("\n"),
+      });
+    }
+
+    const morning = new Date(day);
+    morning.setHours(REMIND_TODAY_HOUR, 0, 0, 0);
+    const stillAhead = dayEvents.filter((e) => e.allDay || e.start > morning);
+    if (morning > now && stillAhead.length > 0) {
+      planned.push({
+        at: morning,
+        title: t().notifyDueToday(stillAhead.length),
+        body: stillAhead.map(describe).join("\n"),
+      });
+    }
+  }
+  planned.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  if (!(await ensureNotificationPermission())) return;
+  // Not cancelAll(): on iOS it fails (plugin 2.4 sends no ids).
+  const scheduled = await pending();
+  if (scheduled.length > 0) await cancel(scheduled.map((n) => n.id));
+  planned.slice(0, MAX_SCHEDULED).forEach((reminder, index) => {
+    sendNotification({
+      id: index + 1,
+      title: reminder.title,
+      body: reminder.body,
+      schedule: Schedule.at(asPhoneLocalTime(reminder.at)),
+    });
+  });
+}
+
+/** The notification plugin's iOS code (2.4.0) reads the time it's given
+ *  ("…Z", UTC) as if it were local time. Shift it by the time zone offset so
+ *  the reminder fires at the right local time. Check again on Android, and
+ *  when the plugin is updated. */
+function asPhoneLocalTime(date: Date): Date {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
 }
 
 /** Sends at most one "due today" and one "due tomorrow" notification per
