@@ -337,7 +337,21 @@ let deviceSyncTimer: number | null = null;
 let applyingSync = false;
 /** A password typed for this sign-in only (not saved), used once to make the sync key. */
 let pendingSyncPassword: string | null = null;
-const deviceSyncStatus = document.querySelector<HTMLElement>("#device-sync-status")!;
+const deviceSyncStatus = document.querySelector<HTMLButtonElement>("#device-sync-status")!;
+const deviceSyncDetail = document.querySelector<HTMLElement>("#device-sync-detail")!;
+
+// Tap or click "Synced" / "Sync off" for the details (phones have no hover).
+function toggleSyncDetail(open: boolean): void {
+  deviceSyncDetail.hidden = !open;
+  deviceSyncStatus.setAttribute("aria-expanded", String(open));
+}
+deviceSyncStatus.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleSyncDetail(deviceSyncDetail.hidden);
+});
+document.addEventListener("click", (e) => {
+  if (!deviceSyncDetail.hidden && e.target !== deviceSyncDetail) toggleSyncDetail(false);
+});
 
 interface SyncPulled {
   data: string;
@@ -349,6 +363,7 @@ function showDeviceSync(text: string, detail: string): void {
   deviceSyncStatus.hidden = false;
   deviceSyncStatus.textContent = text;
   deviceSyncStatus.title = detail;
+  deviceSyncDetail.textContent = detail;
 }
 
 function localSyncable(): Syncable {
@@ -395,6 +410,7 @@ async function startDeviceSync(): Promise<void> {
 function stopDeviceSync(): void {
   deviceSyncReady = false;
   deviceSyncStatus.hidden = true;
+  toggleSyncDetail(false);
   config.sync = null;
 }
 

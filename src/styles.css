@@ -1171,9 +1171,34 @@ html.phone .assignment .edit-button {
   }
 }
 
-/* "Synced" next to Sign out; details on hover. */
+/* "Synced" next to Sign out; tap or click for the details, shown as a line
+   under the top bar. */
 .device-sync-status {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.device-sync-status:hover {
+  color: var(--text);
+}
+
+.app-header {
+  flex-wrap: wrap;
+}
+
+.device-sync-detail {
+  flex: 1 1 100%;
+  order: 10;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
   color: var(--muted);
   font-size: 0.85rem;
-  cursor: default;
 }
