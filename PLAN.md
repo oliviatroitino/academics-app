@@ -95,6 +95,15 @@ two pieces reworked.
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
 
+## Your own assignments and exams (done, Dec 2026)
+
+- [x] "+ Add" in Upcoming and "Quick add…" in the tray menu: title, Assignment or
+      Exam, course or None (grey), date (dd/mm/yyyy, own small calendar), optional
+      24-hour time, notes
+- [x] Shown in list, week and month with Done, reminders and the course filter;
+      exams labelled; ✎ to edit or delete (second click confirms)
+- [x] Kept in the local settings file (`own_items`), never sent to Blackboard
+
 ## Mac download (done, Dec 2026)
 
 - [x] The GitHub Actions build (`build.yml`, was `windows-build.yml`) also makes a

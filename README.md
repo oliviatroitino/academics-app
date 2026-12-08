@@ -67,7 +67,7 @@ Applications to the Bin.
 Your deadlines and courses appear straight away. Closing the window keeps the
 app running in the system tray (Windows: bottom right, maybe behind the **^**
 arrow; Mac: the menu bar), so reminders keep coming. Click the tray icon for
-**Open**, **Sync now**, **Start at login** and **Quit**.
+**Open**, **Quick add…**, **Sync now**, **Start at login** and **Quit**.
 
 ## Getting your Blackboard calendar link
 
@@ -94,6 +94,11 @@ ever sent to Blackboard itself.
 - **Upcoming deadlines**, grouped into Overdue (last 7 days), Today,
   Tomorrow, Next 7 days and Later. **Done** moves an item into a collapsed
   "Past deadlines" section, where **Undo** brings it back.
+- **Your own assignments and exams**, for things that aren't on Blackboard:
+  **+ Add** on "Upcoming" (or **Quick add…** in the tray menu). Pick a course,
+  or None to keep it grey; exams get a label. They work like Blackboard
+  deadlines (Done, reminders, calendar) and **✎** edits or deletes them. They're
+  kept only on your computer.
 - **List / Week / Month** switch on "Upcoming": the month and week views
   show deadlines as course-coloured chips; click a day to see its deadlines
   and mark them Done.

@@ -87,6 +87,10 @@ pub struct AppConfig {
     /// How the Upcoming card shows deadlines: "list", "week" or "month".
     #[serde(default)]
     pub upcoming_view: Option<String>,
+    /// Assignments and exams you added yourself (not on Blackboard). Their
+    /// shape is owned by the frontend (`OwnItem` in main.ts).
+    #[serde(default)]
+    pub own_items: Vec<Value>,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -1163,6 +1167,7 @@ fn show_main_window(app: &AppHandle) {
 #[cfg(desktop)]
 struct TrayItems {
     open: tauri::menu::MenuItem<tauri::Wry>,
+    add: tauri::menu::MenuItem<tauri::Wry>,
     sync: tauri::menu::MenuItem<tauri::Wry>,
     login: tauri::menu::CheckMenuItem<tauri::Wry>,
     quit: tauri::menu::MenuItem<tauri::Wry>,
@@ -1171,6 +1176,7 @@ struct TrayItems {
 #[derive(Debug, Deserialize)]
 pub struct TrayLabels {
     open: String,
+    add: String,
     sync: String,
     login: String,
     quit: String,
@@ -1184,6 +1190,7 @@ fn set_tray_labels(app: AppHandle, labels: TrayLabels) -> Result<(), String> {
     if let Some(items) = app.try_state::<TrayItems>() {
         let set = |r: tauri::Result<()>| r.map_err(|e| e.to_string());
         set(items.open.set_text(labels.open))?;
+        set(items.add.set_text(labels.add))?;
         set(items.sync.set_text(labels.sync))?;
         set(items.login.set_text(labels.login))?;
         set(items.quit.set_text(labels.quit))?;
@@ -1203,6 +1210,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let start_at_login = app.autolaunch().is_enabled().unwrap_or(false);
 
     let open = MenuItem::with_id(app, "open", "Open Academics", true, None::<&str>)?;
+    let add = MenuItem::with_id(app, "add", "Quick add…", true, None::<&str>)?;
     let sync = MenuItem::with_id(app, "sync", "Sync now", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
@@ -1214,7 +1222,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     )?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Academics", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &sync, &login, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &add, &sync, &login, &separator, &quit])?;
 
     let login_item = login.clone();
     let mut tray = TrayIconBuilder::with_id("main-tray")
@@ -1223,6 +1231,11 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
+            // Shows the window with the "Add an assignment or exam" form open.
+            "add" => {
+                show_main_window(app);
+                let _ = app.emit("tray-add", ());
+            }
             // The frontend listens for this and runs its usual sync.
             "sync" => {
                 let _ = app.emit("tray-sync", ());
@@ -1254,7 +1267,13 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    app.manage(TrayItems { open, sync, login, quit });
+    app.manage(TrayItems {
+        open,
+        add,
+        sync,
+        login,
+        quit,
+    });
     Ok(())
 }
 

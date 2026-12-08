@@ -19,6 +19,12 @@ export interface CalendarEvent {
   allDay: boolean;
   /** Blackboard gradebook item id from the UID (e.g. "_1109843_1"), if present. */
   gradebookItemId: string | null;
+  /** Set for items you added yourself (not from the calendar feed). */
+  ownId?: string;
+  /** Your own items: their course, or null for none (grey). */
+  courseId?: string | null;
+  /** Your own items: true for an exam. */
+  exam?: boolean;
 }
 
 /** Undo RFC 5545 TEXT escaping: \n \, \; \\ */

@@ -156,7 +156,11 @@ h1 {
 
 input[type="url"],
 input[type="text"],
-input[type="password"] {
+input[type="password"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
   flex: 1;
   padding: 0.5rem 0.7rem;
   border-radius: 8px;
@@ -773,4 +777,198 @@ button:hover {
   .calendar-week .day {
     min-height: 0;
   }
+}
+
+/* --- Your own assignments and exams ------------------------------------------- */
+
+.add-button {
+  padding: 0.2rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.exam-badge {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--card-bg);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: 0.1rem;
+}
+
+.chip.exam {
+  font-weight: 700;
+}
+
+.assignment .notes {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 0.1rem;
+  white-space: pre-wrap;
+}
+
+.assignment .edit-button {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.item-dialog {
+  width: min(460px, calc(100vw - 2rem));
+  overflow: visible; /* the date pop-up may reach past the form's edge */
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  color: var(--text);
+}
+
+.item-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.item-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.item-dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.item-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  min-width: 0;
+  flex: 1;
+}
+
+.item-dialog textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.item-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.item-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.secondary-button {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.danger-button {
+  margin-right: auto;
+  background: transparent;
+  color: var(--overdue);
+  border: 1px solid var(--border);
+}
+
+.date-field {
+  position: relative;
+  display: flex;
+  gap: 0.35rem;
+  align-items: stretch;
+}
+
+.date-field input[type="text"] {
+  min-width: 0;
+}
+
+.picker-button {
+  flex: none;
+  padding: 0 0.55rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  font-size: 0.95rem;
+}
+
+/* Small month calendar under the date box. */
+.mini-calendar {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  width: 15.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.mini-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.mini-nav button {
+  padding: 0.05rem 0.55rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.mini-weekday {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.mini-day {
+  padding: 0.3rem 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.mini-day:hover {
+  background: var(--hover);
+}
+
+.mini-day.outside {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.mini-day.is-today {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.mini-day.chosen {
+  background: var(--accent);
+  color: #fff;
 }
