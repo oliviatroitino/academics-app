@@ -53,6 +53,12 @@ Applications again (replace); the first-launch step may be needed again.
 Settings and saved login are kept. To uninstall, drag Academics from
 Applications to the Bin.
 
+### iPhone
+
+There's no iPhone download yet: Apple only allows that with a paid developer
+account. To put it on your own iPhone with a free Apple ID, see
+[Building and installing on an iPhone](#building-and-installing-on-an-iphone).
+
 ## First run
 
 1. **Language:** choose **English** or **Español** at the top right.
@@ -175,6 +181,33 @@ cp -R src-tauri/target/release/bundle/macos/Academics.app /Applications/
 Replace the old copy in Applications when updating (quit it first). Turn on
 **Start at login** from the installed app's menu bar icon, not from the dev
 version: the dev version only works while `npm run tauri dev` is running.
+
+## Building and installing on an iPhone
+
+Needs a Mac with Xcode, and the iPhone connected by cable.
+
+1. Xcode → Settings → Accounts: add your Apple ID (free).
+2. On the iPhone: Settings → Privacy & Security → **Developer Mode** on.
+3. Open `src-tauri/gen/apple/academics-app.xcodeproj` once, and under
+   **Signing & Capabilities** pick your **(Personal Team)**. Its team id is
+   shown in the project's build settings as `DEVELOPMENT_TEAM`.
+4. Build and install (`<TEAM>` is that id; `xcrun devicectl list devices`
+   shows the iPhone's id):
+
+   ```sh
+   APPLE_DEVELOPMENT_TEAM=<TEAM> npm run tauri ios build -- --debug --export-method debugging --target aarch64
+   unzip -o src-tauri/gen/apple/build/arm64/Academics.ipa -d /tmp/academics-ipa
+   xcrun devicectl device install app --device <IPHONE-ID> /tmp/academics-ipa/Payload/Academics.app
+   ```
+
+5. On the iPhone: Settings → General → VPN & Device Management → trust your
+   Apple ID, then open Academics.
+
+With a free Apple ID the app stops opening after 7 days: run step 4 again
+(settings are kept). It's a debug build because Xcode 16.3 hides the plugins'
+Swift start-up functions in release builds. On the iPhone, downloads go to
+Files › On My iPhone › Academics, and reminders come at 18:00 the evening
+before and 7:30 on the day, even with the app closed.
 
 ## Installers and releases
 

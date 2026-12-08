@@ -58,6 +58,13 @@ arrastrarla a Aplicaciones (sustituir); puede que haya que repetir el paso
 del primer arranque. Se conservan los ajustes y el inicio de sesión guardado.
 Para desinstalar, arrastra Academics de Aplicaciones a la Papelera.
 
+### iPhone
+
+Todavía no hay descarga para iPhone: Apple solo lo permite con una cuenta de
+desarrollador de pago. Para instalarla en tu propio iPhone con un Apple ID
+gratuito, consulta
+[Compilar e instalar en un iPhone](#compilar-e-instalar-en-un-iphone).
+
 ## Primer uso
 
 1. **Idioma:** elige **English** o **Español** arriba a la derecha.
@@ -192,6 +199,35 @@ Al actualizar, sustituye la copia de Aplicaciones (ciérrala antes). Activa
 **Abrir al iniciar sesión** desde el icono de la barra de menús de la app
 instalada, no desde la versión de desarrollo: esta solo funciona mientras
 `npm run tauri dev` está en marcha.
+
+## Compilar e instalar en un iPhone
+
+Hace falta un Mac con Xcode y el iPhone conectado con cable.
+
+1. Xcode → Ajustes → Cuentas: añade tu Apple ID (gratuito).
+2. En el iPhone: Ajustes → Privacidad y seguridad → activa el **Modo de
+   desarrollador**.
+3. Abre una vez `src-tauri/gen/apple/academics-app.xcodeproj` y, en
+   **Signing & Capabilities**, elige tu **(Personal Team)**. Su identificador
+   aparece en los ajustes de compilación del proyecto como `DEVELOPMENT_TEAM`.
+4. Compila e instala (`<TEAM>` es ese identificador; `xcrun devicectl list
+   devices` muestra el del iPhone):
+
+   ```sh
+   APPLE_DEVELOPMENT_TEAM=<TEAM> npm run tauri ios build -- --debug --export-method debugging --target aarch64
+   unzip -o src-tauri/gen/apple/build/arm64/Academics.ipa -d /tmp/academics-ipa
+   xcrun devicectl device install app --device <ID-DEL-IPHONE> /tmp/academics-ipa/Payload/Academics.app
+   ```
+
+5. En el iPhone: Ajustes → General → VPN y gestión de dispositivos → confía
+   en tu Apple ID y abre Academics.
+
+Con un Apple ID gratuito la app deja de abrirse a los 7 días: repite el
+paso 4 (se conservan los ajustes). Es una compilación de depuración porque
+Xcode 16.3 oculta las funciones de arranque en Swift de los plugins en las
+compilaciones de publicación. En el iPhone, las descargas van a Archivos ›
+En mi iPhone › Academics, y los recordatorios llegan a las 18:00 del día
+anterior y a las 7:30 del mismo día, aunque la app esté cerrada.
 
 ## Instaladores y publicaciones
 
