@@ -64,6 +64,89 @@ interface AppConfig {
   notified_keys: string[];
   /** "en" or "es"; null means follow the computer's language. */
   language: Language | null;
+  updates: UpdatesState;
+}
+
+// What `blackboard_updates` returns, per course. A part is null when
+// Blackboard refused it.
+interface Announcement {
+  id: string;
+  title: string;
+  text: string;
+  created: string | null;
+}
+
+interface Grade {
+  column_id: string;
+  column: string;
+  display: string;
+}
+
+interface NewContent {
+  id: string;
+  title: string;
+  created: string | null;
+}
+
+interface CourseUpdates {
+  course_id: string;
+  announcements: Announcement[] | null;
+  grades: Grade[] | null;
+  contents: NewContent[] | null;
+}
+
+/** A grade the app noticed appearing or changing, dated when it noticed. */
+interface GradeChange {
+  id: string;
+  course_id: string;
+  column: string;
+  old: string | null;
+  new: string;
+  at: string;
+}
+
+/** Saved state of the Updates section (stored as config.updates). */
+interface UpdatesState {
+  /** When Updates first synced; older announcements are never notified. */
+  since: string | null;
+  /** Last grade seen per "<course id>|<column id>". */
+  grades: Record<string, string>;
+  /** Courses whose grades were recorded at least once: the first time is silent. */
+  grade_courses: string[];
+  grade_changes: GradeChange[];
+  /** Announcements already notified. */
+  notified_ids: string[];
+  /** Everything up to this time counts as read ("Mark all as read"). */
+  read_before: string | null;
+  /** Items opened since then. */
+  read_ids: string[];
+  /** The "Added" toggle: also show new course content. */
+  show_added: boolean;
+}
+
+function emptyUpdatesState(): UpdatesState {
+  return {
+    since: null,
+    grades: {},
+    grade_courses: [],
+    grade_changes: [],
+    notified_ids: [],
+    read_before: null,
+    read_ids: [],
+    show_added: false,
+  };
+}
+
+/** One row of the Updates list. */
+interface FeedItem {
+  id: string;
+  /** For "added" items: the Blackboard content id, to download its files. */
+  contentId: string | null;
+  kind: "announcement" | "newGrade" | "gradeChanged" | "added";
+  course: Course | undefined;
+  title: string;
+  text: string | null;
+  date: Date;
 }
 
 // --- State ---------------------------------------------------------------
@@ -77,6 +160,7 @@ let config: AppConfig = {
   shown_course_ids: [],
   notified_keys: [],
   language: null,
+  updates: emptyUpdatesState(),
 };
 let events: CalendarEvent[] = [];
 /** Course id the dashboard is filtered to, or null for all courses. */
@@ -103,6 +187,24 @@ let autoSyncTimer: number | null = null;
 let syncing = false;
 /** When the last successful sync finished, for the "Synced 14:02" line. */
 let lastSynced: Date | null = null;
+
+/** Updates are shown for this many days back. */
+const UPDATES_DAYS = 14;
+/** Rows shown before "Show more". */
+const UPDATES_SHOWN = 10;
+/** Announcements and grades older than this are never notified. */
+const NOTIFY_WITHIN_DAYS = 2;
+/** Latest answer from Blackboard, kept in memory (fetched at every sync). */
+let fetchedUpdates: CourseUpdates[] = [];
+let updatesLoaded = false;
+let updatesError: string | null = null;
+/** True while updates are being fetched. */
+let updating = false;
+let updatesExpanded = false;
+/** Announcements whose text is open (kept across re-renders). */
+const openAnnouncements = new Set<string>();
+/** Download progress or result per "Added" row. */
+const downloadStatus = new Map<string, string>();
 
 // --- Elements --------------------------------------------------------------
 
@@ -133,11 +235,18 @@ const forgetLoginButton = document.querySelector<HTMLButtonElement>("#forget-log
 let savedUsername: string | null = null;
 const matchStatus = document.querySelector<HTMLParagraphElement>("#match-status")!;
 const coursesList = document.querySelector<HTMLDivElement>("#courses-list")!;
+const updatesList = document.querySelector<HTMLDivElement>("#updates-list")!;
+const updatesNew = document.querySelector<HTMLSpanElement>("#updates-new")!;
+const showAddedInput = document.querySelector<HTMLInputElement>("#show-added")!;
+const markReadButton = document.querySelector<HTMLButtonElement>("#mark-read-button")!;
 
 // --- Persistence -----------------------------------------------------------
 
 async function loadConfig(): Promise<void> {
   config = await invoke<AppConfig>("load_config");
+  // Settings saved before Updates existed have no (or a partial) state.
+  config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
+  showAddedInput.checked = config.updates.show_added;
   icsUrlInput.value = config.ics_url ?? "";
   if (assignCourseColors()) await saveConfig();
   blackboardUrlInput.value = blackboardBase();
@@ -185,6 +294,7 @@ async function toggleDone(event: CalendarEvent): Promise<void> {
 
 function renderAll(): void {
   renderAssignments();
+  renderUpdates();
   renderCourses();
 }
 
@@ -417,6 +527,7 @@ async function matchCourses(): Promise<void> {
     await saveConfig();
     renderAll();
     void loadCourseDetails(config.courses.filter(isShown));
+    void syncUpdates();
     const left = unmatchedCount();
     matchStatus.textContent = left > 0 ? t().unmatched(left) : "";
   } catch (err) {
@@ -448,8 +559,10 @@ async function syncCalendar(): Promise<void> {
     await sendReminders();
     lastSynced = new Date();
     renderSyncStatus();
-    // New deadlines that aren't in any course yet: ask Blackboard again.
+    // New deadlines that aren't in any course yet: ask Blackboard again
+    // (which also checks for updates); otherwise just check for updates.
     if (unmatchedCount() > 0) void matchCourses();
+    else void syncUpdates();
   } catch (err) {
     syncStatus.textContent = t().syncFailed(String(err));
     syncStatus.title = "";
@@ -923,6 +1036,351 @@ function renderCourses(): void {
   }
 }
 
+// --- Updates -------------------------------------------------------------------
+//
+// Announcements and grades (plus new content, with the "Added" toggle) from
+// the current courses, fetched with every sync. Grades have no date in
+// Blackboard, so the app remembers them and notices when one appears or
+// changes; the first time a course is seen its grades are stored quietly.
+
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
+/** Records new and changed grades; returns the changes found this time. */
+function recordGrades(fetched: CourseUpdates[], now: string): GradeChange[] {
+  const state = config.updates;
+  const changes: GradeChange[] = [];
+  for (const course of fetched) {
+    if (!course.grades) continue;
+    const known = state.grade_courses.includes(course.course_id);
+    for (const grade of course.grades) {
+      const key = `${course.course_id}|${grade.column_id}`;
+      const old = state.grades[key];
+      if (old === grade.display) continue;
+      state.grades[key] = grade.display;
+      if (!known) continue;
+      const change: GradeChange = {
+        id: `grade|${key}|${now}`,
+        course_id: course.course_id,
+        column: grade.column,
+        old: old ?? null,
+        new: grade.display,
+        at: now,
+      };
+      state.grade_changes.push(change);
+      changes.push(change);
+    }
+    if (!known) state.grade_courses.push(course.course_id);
+  }
+  // Changes are shown for UPDATES_DAYS; keep them a little longer than that.
+  const keepAfter = daysAgo(UPDATES_DAYS * 2);
+  state.grade_changes = state.grade_changes.filter((c) => new Date(c.at) >= keepAfter);
+  return changes;
+}
+
+/** Announcements posted since Updates started (and recently) not yet notified. */
+function announcementsToNotify(fetched: CourseUpdates[]): Announcement[] {
+  const state = config.updates;
+  const since = new Date(state.since ?? Date.now());
+  const recent = daysAgo(NOTIFY_WITHIN_DAYS);
+  const found: Announcement[] = [];
+  for (const course of fetched) {
+    for (const a of course.announcements ?? []) {
+      if (!a.created || state.notified_ids.includes(a.id)) continue;
+      const created = new Date(a.created);
+      if (created > since && created > recent) found.push(a);
+    }
+  }
+  state.notified_ids.push(...found.map((a) => a.id));
+  state.notified_ids = state.notified_ids.slice(-200);
+  return found;
+}
+
+async function notifyUpdates(announcements: Announcement[], grades: GradeChange[]): Promise<void> {
+  if (announcements.length === 0 && grades.length === 0) return;
+  if (!(await ensureNotificationPermission())) return;
+  const courseName = (id: string) => config.courses.find((c) => c.id === id)?.name ?? "";
+  if (announcements.length > 0) {
+    const courseOf = (a: Announcement) =>
+      fetchedUpdates.find((c) => c.announcements?.some((x) => x.id === a.id))?.course_id ?? "";
+    sendNotification({
+      title: t().notifyAnnouncements(announcements.length),
+      body: announcements.map((a) => `${a.title} — ${courseName(courseOf(a))}`).join("\n"),
+    });
+  }
+  if (grades.length > 0) {
+    sendNotification({
+      title: t().notifyGrades(grades.length),
+      body: grades.map((g) => `${g.column}: ${g.new} — ${courseName(g.course_id)}`).join("\n"),
+    });
+  }
+}
+
+/** Fetches updates for the current courses. Quietly does nothing when signed out. */
+async function syncUpdates(): Promise<void> {
+  const courses = config.courses.filter(isShown);
+  if (updating || courses.length === 0) return;
+  updating = true;
+  try {
+    const fetched = await invoke<CourseUpdates[]>("blackboard_updates", {
+      baseUrl: blackboardBase(),
+      courseIds: courses.map((c) => c.id),
+    });
+    fetchedUpdates = fetched;
+    updatesLoaded = true;
+    updatesError = null;
+
+    const state = config.updates;
+    const now = new Date().toISOString();
+    if (state.since === null) {
+      // First time: everything already there counts as read.
+      state.since = now;
+      state.read_before = now;
+    }
+    const grades = recordGrades(fetched, now);
+    const announcements = announcementsToNotify(fetched);
+    const ids = new Set(feedItems(false).map((item) => item.id));
+    state.read_ids = state.read_ids.filter((id) => ids.has(id));
+    await saveConfig();
+    renderUpdates();
+    await notifyUpdates(announcements, grades);
+  } catch (err) {
+    if (String(err) !== "NOT_SIGNED_IN") {
+      updatesError = String(err);
+      renderUpdates();
+    }
+  } finally {
+    updating = false;
+  }
+}
+
+/** The Updates rows, newest first: the selected course only when one is
+ *  selected (unless `filtered` is false). */
+function feedItems(filtered = true): FeedItem[] {
+  const cutoff = daysAgo(UPDATES_DAYS);
+  const items: FeedItem[] = [];
+  const wanted = (courseId: string) =>
+    !filtered || selectedCourseId === null || selectedCourseId === courseId;
+  const courseById = (id: string) => config.courses.find((c) => c.id === id);
+
+  for (const fetched of fetchedUpdates) {
+    if (!wanted(fetched.course_id)) continue;
+    const course = courseById(fetched.course_id);
+    for (const a of fetched.announcements ?? []) {
+      if (!a.created) continue;
+      items.push({
+        id: `announcement|${a.id}`,
+        contentId: null,
+        kind: "announcement",
+        course,
+        title: a.title,
+        text: a.text || null,
+        date: new Date(a.created),
+      });
+    }
+    if (config.updates.show_added || !filtered) {
+      for (const c of fetched.contents ?? []) {
+        if (!c.created) continue;
+        items.push({
+          id: `added|${c.id}`,
+          contentId: c.id,
+          kind: "added",
+          course,
+          title: c.title,
+          text: null,
+          date: new Date(c.created),
+        });
+      }
+    }
+  }
+  for (const change of config.updates.grade_changes) {
+    if (!wanted(change.course_id)) continue;
+    items.push({
+      id: change.id,
+      contentId: null,
+      kind: change.old === null ? "newGrade" : "gradeChanged",
+      course: courseById(change.course_id),
+      title:
+        change.old === null
+          ? `${change.column}: ${change.new}`
+          : `${change.column}: ${change.old} → ${change.new}`,
+      text: null,
+      date: new Date(change.at),
+    });
+  }
+  return items
+    .filter((item) => item.date >= cutoff)
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+function isUnread(item: FeedItem): boolean {
+  const { read_before, read_ids } = config.updates;
+  return read_before !== null && item.date > new Date(read_before) && !read_ids.includes(item.id);
+}
+
+async function markRead(item: FeedItem): Promise<void> {
+  if (!isUnread(item)) return;
+  config.updates.read_ids.push(item.id);
+  await saveConfig();
+  renderUpdates();
+}
+
+/** "14:02" today, otherwise "Thu 10 Dec". */
+function formatWhen(date: Date): string {
+  return date >= startOfToday() ? formatTime(date) : formatDay(date);
+}
+
+function kindLabel(item: FeedItem): string {
+  switch (item.kind) {
+    case "announcement":
+      return t().kindAnnouncement;
+    case "newGrade":
+      return t().kindNewGrade;
+    case "gradeChanged":
+      return t().kindGradeChanged;
+    case "added":
+      return t().kindAdded;
+  }
+}
+
+function renderUpdateRow(item: FeedItem): HTMLDivElement {
+  const row = document.createElement("div");
+  row.className = `update kind-${item.kind === "added" ? "added" : item.kind === "announcement" ? "announcement" : "grade"}`;
+  if (isUnread(item)) row.classList.add("unread");
+  if (item.course) row.style.setProperty("--course-color", courseColor(item.course));
+
+  const top = document.createElement("div");
+  top.className = "update-top";
+  const kind = document.createElement("span");
+  kind.className = "kind";
+  kind.textContent = kindLabel(item);
+  const when = document.createElement("span");
+  when.className = "when";
+  when.textContent = formatWhen(item.date);
+  top.append(kind, when);
+
+  const title = document.createElement("div");
+  title.className = "title";
+  title.textContent = item.title;
+  row.append(top, title);
+
+  if (item.course) {
+    const courseLine = document.createElement("div");
+    courseLine.className = "course";
+    const dot = document.createElement("span");
+    dot.className = "course-dot";
+    courseLine.append(dot, item.course.name);
+    row.appendChild(courseLine);
+  }
+
+  if (item.kind === "added") row.title = t().addedClickHint;
+  const status = downloadStatus.get(item.id);
+  if (status) {
+    const line = document.createElement("div");
+    line.className = "download-status";
+    line.textContent = status;
+    row.appendChild(line);
+  }
+
+  // Announcements open to show their text (plain text, never Blackboard's HTML).
+  if (item.text && openAnnouncements.has(item.id)) {
+    const text = document.createElement("div");
+    text.className = "announcement-text";
+    text.textContent = item.text;
+    text.addEventListener("click", (e) => e.stopPropagation()); // allow selecting text
+    row.appendChild(text);
+  }
+  row.addEventListener("click", () => {
+    if (item.text) {
+      if (openAnnouncements.has(item.id)) openAnnouncements.delete(item.id);
+      else openAnnouncements.add(item.id);
+    }
+    if (item.kind === "added") void download(item);
+    renderUpdates();
+    void markRead(item);
+  });
+  return row;
+}
+
+/** Saves an "Added" item's files to Downloads/Academics/<course> and opens
+ *  them; items without files open the course in Blackboard instead. */
+async function download(item: FeedItem): Promise<void> {
+  const course = item.course;
+  if (!course || !item.contentId || downloadStatus.get(item.id) === t().downloading) return;
+  downloadStatus.set(item.id, t().downloading);
+  renderUpdates();
+  try {
+    const saved = await invoke<string[]>("blackboard_download", {
+      baseUrl: blackboardBase(),
+      courseId: course.id,
+      courseName: course.name,
+      contentId: item.contentId,
+    });
+    if (saved.length === 0) {
+      await invoke("blackboard_open_course", { baseUrl: blackboardBase(), courseId: course.id });
+      downloadStatus.set(item.id, t().openedInBlackboard);
+    } else {
+      downloadStatus.set(
+        item.id,
+        saved.length === 1 ? t().savedTo(course.name) : t().savedFiles(saved.length, course.name),
+      );
+    }
+  } catch (err) {
+    if (String(err) === "NOT_SIGNED_IN") {
+      downloadStatus.delete(item.id);
+      showGate(t().sessionEnded);
+      if (savedUsername) void signIn(true);
+      return;
+    }
+    downloadStatus.set(item.id, t().downloadFailed(String(err)));
+  }
+  renderUpdates();
+}
+
+function renderUpdates(): void {
+  updatesList.innerHTML = "";
+  const items = feedItems();
+  const unread = items.filter(isUnread).length;
+  updatesNew.hidden = unread === 0;
+  updatesNew.textContent = t().newCount(unread);
+  markReadButton.hidden = unread === 0;
+
+  if (items.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent =
+      updatesError !== null
+        ? t().updatesFailed(updatesError)
+        : updatesLoaded
+          ? t().noUpdates(UPDATES_DAYS)
+          : t().loadingUpdates;
+    updatesList.appendChild(hint);
+    return;
+  }
+  const shown = updatesExpanded ? items : items.slice(0, UPDATES_SHOWN);
+  for (const item of shown) updatesList.appendChild(renderUpdateRow(item));
+  if (items.length > UPDATES_SHOWN) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "link-button";
+    more.textContent = updatesExpanded
+      ? t().showLess
+      : t().showMore(items.length - UPDATES_SHOWN);
+    more.addEventListener("click", () => {
+      updatesExpanded = !updatesExpanded;
+      renderUpdates();
+    });
+    updatesList.appendChild(more);
+  }
+  if (updatesError !== null) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = t().updatesFailed(updatesError);
+    updatesList.appendChild(hint);
+  }
+}
+
 // --- Notifications -----------------------------------------------------------
 
 async function ensureNotificationPermission(): Promise<boolean> {
@@ -1040,6 +1498,19 @@ signOutButton.addEventListener("click", () => {
 // "Sync now" in the menu bar / tray menu.
 void listen("tray-sync", () => {
   void syncCalendar();
+});
+
+showAddedInput.addEventListener("change", async () => {
+  config.updates.show_added = showAddedInput.checked;
+  await saveConfig();
+  renderUpdates();
+});
+
+markReadButton.addEventListener("click", async () => {
+  config.updates.read_before = new Date().toISOString();
+  config.updates.read_ids = [];
+  await saveConfig();
+  renderUpdates();
 });
 
 languageSelect.addEventListener("change", async () => {

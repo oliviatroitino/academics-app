@@ -79,6 +79,11 @@ pub struct AppConfig {
     /// "en" or "es"; None follows the computer's language.
     #[serde(default)]
     pub language: Option<String>,
+    /// State of the Updates section (grades seen, read items, the "Added"
+    /// toggle…). Its shape is owned by the frontend (`UpdatesState` in main.ts);
+    /// Rust only stores it.
+    #[serde(default)]
+    pub updates: Value,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -467,6 +472,397 @@ async fn blackboard_course_details(
         instructors,
         topics: items.iter().filter_map(topic_from_item).collect(),
     })
+}
+
+// --- Updates (announcements, grades, new content) ---------------------------
+
+#[derive(Debug, Serialize)]
+pub struct Announcement {
+    pub id: String,
+    pub title: String,
+    /// The announcement's text, without HTML; paragraphs separated by "\n".
+    pub text: String,
+    pub created: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Grade {
+    pub column_id: String,
+    pub column: String,
+    /// The grade as shown to students, e.g. "8.5 / 10" or "Apto".
+    pub display: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct NewContent {
+    pub id: String,
+    pub title: String,
+    pub created: Option<String>,
+}
+
+// --- Downloading course files -----------------------------------------------
+
+/// A name that is safe as one file or folder name on Mac and Windows.
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').trim();
+    let short: String = trimmed.chars().take(150).collect();
+    if short.is_empty() {
+        "file".into()
+    } else {
+        short
+    }
+}
+
+/// Downloads the files attached to one content item into
+/// Downloads/Academics/<course>/, then opens the file (one) or shows it in
+/// Finder / Explorer (several). Returns the saved paths; an empty list means
+/// the item has no files (a link, a page…), so the frontend opens Blackboard.
+#[tauri::command]
+async fn blackboard_download(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+    course_name: String,
+    content_id: String,
+) -> Result<Vec<String>, String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !valid_id(&course_id) || !valid_id(&content_id) {
+        return Err("unexpected id".into());
+    }
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let client = reqwest::Client::new();
+    let item = format!("/learn/api/public/v1/courses/{course_id}/contents/{content_id}");
+
+    let attachments = match get_all_pages(
+        &client,
+        &base,
+        &cookie,
+        &format!("{item}/attachments?fields=id,fileName"),
+    )
+    .await
+    {
+        Ok(list) => list,
+        Err(e) if e == NOT_SIGNED_IN => return Err(e),
+        Err(_) => Vec::new(), // not a file item
+    };
+
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
+        .join("Academics")
+        .join(safe_file_name(&course_name));
+    fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
+
+    let mut saved = Vec::new();
+    for attachment in &attachments {
+        let Some(id) = attachment["id"].as_str().filter(|id| valid_id(id)) else {
+            continue;
+        };
+        let name = safe_file_name(attachment["fileName"].as_str().unwrap_or("file"));
+        let url = base
+            .join(&format!("{item}/attachments/{id}/download"))
+            .map_err(|e| format!("bad API path: {e}"))?;
+        // reqwest drops the Cookie header if Blackboard redirects to another site.
+        let response = client
+            .get(url)
+            .header(reqwest::header::COOKIE, &cookie)
+            .send()
+            .await
+            .map_err(|e| format!("download failed: {e}"))?;
+        let status = response.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(NOT_SIGNED_IN.into());
+        }
+        if !status.is_success() {
+            return Err(format!("download failed: HTTP {}", status.as_u16()));
+        }
+        // A login page instead of the file means the session has ended.
+        let is_html = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/html"));
+        if is_html && !name.to_lowercase().ends_with(".html") && !name.to_lowercase().ends_with(".htm") {
+            return Err(NOT_SIGNED_IN.into());
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("download failed: {e}"))?;
+        let path = folder.join(&name);
+        fs::write(&path, &bytes).map_err(|e| format!("couldn't save {name}: {e}"))?;
+        saved.push(path);
+    }
+
+    match saved.as_slice() {
+        [] => {}
+        [one] => app
+            .opener()
+            .open_path(one.to_string_lossy(), None::<&str>)
+            .map_err(|e| format!("saved, but couldn't open it: {e}"))?,
+        [first, ..] => app
+            .opener()
+            .reveal_item_in_dir(first)
+            .map_err(|e| format!("saved, but couldn't show it: {e}"))?,
+    }
+    Ok(saved.iter().map(|p| p.to_string_lossy().into_owned()).collect())
+}
+
+const PAGE_LABEL: &str = "blackboard-page";
+
+/// Opens a course in a Blackboard window (signed in, sharing the app's
+/// session). Like the sign-in window, it has no access to the app's commands.
+#[tauri::command]
+async fn blackboard_open_course(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+) -> Result<(), String> {
+    if !valid_id(&course_id) {
+        return Err("unexpected course id".into());
+    }
+    let base = parse_base_url(&base_url)?;
+    let fallback = base
+        .join(&format!("/ultra/courses/{course_id}/outline"))
+        .map_err(|e| format!("bad course address: {e}"))?;
+    // Blackboard knows the right address for the course (Ultra or Original).
+    let url = match cookie_header(&app, &base) {
+        Ok(cookie) => get_json(
+            &reqwest::Client::new(),
+            &base,
+            &cookie,
+            &format!("/learn/api/public/v1/courses/{course_id}?fields=externalAccessUrl"),
+        )
+        .await
+        .ok()
+        .and_then(|c| c["externalAccessUrl"].as_str().and_then(|u| Url::parse(u).ok()))
+        .filter(|u| u.scheme() == "https" && u.host_str() == base.host_str())
+        .unwrap_or(fallback),
+        Err(_) => fallback,
+    };
+
+    if let Some(window) = app.get_webview_window(PAGE_LABEL) {
+        window
+            .navigate(url)
+            .map_err(|e| format!("couldn't open Blackboard: {e}"))?;
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, PAGE_LABEL, WebviewUrl::External(url))
+        .title("Blackboard")
+        .inner_size(1100.0, 800.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| format!("couldn't open Blackboard: {e}"))
+}
+
+/// What's new in one course. A part is `None` when Blackboard refused it, so
+/// the frontend can tell "couldn't read grades" from "no grades".
+#[derive(Debug, Serialize)]
+pub struct CourseUpdates {
+    pub course_id: String,
+    pub announcements: Option<Vec<Announcement>>,
+    pub grades: Option<Vec<Grade>>,
+    pub contents: Option<Vec<NewContent>>,
+}
+
+/// Like `html_to_text`, but keeps paragraphs and line breaks as "\n".
+fn html_to_paragraphs(html: &str) -> String {
+    const BREAKS: [&str; 9] = ["<br", "</p", "</div", "</li", "</h1", "</h2", "</h3", "</h4", "</tr"];
+    let mut marked = String::with_capacity(html.len());
+    let mut i = 0;
+    while i < html.len() {
+        let rest = html[i..].as_bytes();
+        let starts = |tag: &str| {
+            rest.len() >= tag.len() && rest[..tag.len()].eq_ignore_ascii_case(tag.as_bytes())
+        };
+        if BREAKS.iter().any(|tag| starts(tag)) {
+            marked.push_str("\u{1}");
+        }
+        let c = html[i..].chars().next().unwrap();
+        marked.push(c);
+        i += c.len_utf8();
+    }
+    marked
+        .split('\u{1}')
+        .map(html_to_text)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// "8.50" -> "8.5", "10.0" -> "10".
+fn tidy_number(n: f64) -> String {
+    let text = format!("{:.2}", n);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The grade a student sees, or None when nothing is graded yet.
+fn grade_display(grade: &Value, possible: Option<f64>) -> Option<String> {
+    if grade["exempt"].as_bool() == Some(true) {
+        return None;
+    }
+    let display = &grade["displayGrade"];
+    let text = display["text"]
+        .as_str()
+        .or_else(|| grade["text"].as_str())
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    let score = display["score"].as_f64().or_else(|| grade["score"].as_f64());
+    let shown = match (text, score) {
+        (Some(text), _) => text.to_string(),
+        (None, Some(score)) => tidy_number(score),
+        (None, None) => return None,
+    };
+    // A plain number gets "/ points possible" when the column has them.
+    match (shown.replace(',', ".").parse::<f64>(), possible) {
+        (Ok(n), Some(p)) if p > 0.0 => Some(format!("{} / {}", tidy_number(n), tidy_number(p))),
+        (Ok(n), _) => Some(tidy_number(n)),
+        _ => Some(shown),
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Announcements, your grades and course content for the given courses.
+/// Errors: NOT_SIGNED_IN when the session has ended.
+#[tauri::command]
+async fn blackboard_updates(
+    app: AppHandle,
+    base_url: String,
+    course_ids: Vec<String>,
+) -> Result<Vec<CourseUpdates>, String> {
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let client = reqwest::Client::new();
+
+    let me = get_json(&client, &base, &cookie, "/learn/api/public/v1/users/me?fields=id").await?;
+    let user_id = me["id"].as_str().unwrap_or_default().to_string();
+    if !valid_id(&user_id) {
+        return Err("couldn't read your Blackboard user id".into());
+    }
+
+    // Only NOT_SIGNED_IN stops everything; any other refusal leaves that part out.
+    async fn part(
+        client: &reqwest::Client,
+        base: &Url,
+        cookie: &str,
+        path: &str,
+    ) -> Result<Option<Vec<Value>>, String> {
+        match get_all_pages(client, base, cookie, path).await {
+            Ok(items) => Ok(Some(items)),
+            Err(e) if e == NOT_SIGNED_IN => Err(e),
+            Err(_) => Ok(None),
+        }
+    }
+
+    let mut all = Vec::new();
+    for course_id in course_ids.into_iter().filter(|id| valid_id(id)) {
+        let api = format!("/learn/api/public/v1/courses/{course_id}");
+
+        let announcements = part(
+            &client,
+            &base,
+            &cookie,
+            &format!("{api}/announcements?fields=id,title,body,created,draft"),
+        )
+        .await?
+        .map(|items| {
+            items
+                .iter()
+                .filter(|a| a["draft"].as_bool() != Some(true))
+                .filter_map(|a| {
+                    Some(Announcement {
+                        id: a["id"].as_str()?.to_string(),
+                        title: a["title"].as_str().unwrap_or_default().trim().to_string(),
+                        text: html_to_paragraphs(a["body"].as_str().unwrap_or_default()),
+                        created: a["created"].as_str().map(str::to_string),
+                    })
+                })
+                .collect()
+        });
+
+        // Column names and points; calculated columns (totals) are left out,
+        // since they change with every other grade.
+        let columns = part(
+            &client,
+            &base,
+            &cookie,
+            &format!("{api}/gradebook/columns?fields=id,name,score.possible,grading.type"),
+        )
+        .await?;
+        let grades = match columns {
+            None => None,
+            Some(columns) => part(
+                &client,
+                &base,
+                &cookie,
+                &format!("/learn/api/public/v2/courses/{course_id}/gradebook/users/{user_id}"),
+            )
+            .await?
+            .map(|grades| {
+                grades
+                    .iter()
+                    .filter_map(|g| {
+                        let column_id = g["columnId"].as_str()?;
+                        let column = columns.iter().find(|c| c["id"].as_str() == Some(column_id))?;
+                        if column["grading"]["type"].as_str() == Some("Calculated") {
+                            return None;
+                        }
+                        Some(Grade {
+                            column_id: column_id.to_string(),
+                            column: column["name"].as_str().unwrap_or_default().trim().to_string(),
+                            display: grade_display(g, column["score"]["possible"].as_f64())?,
+                        })
+                    })
+                    .collect()
+            }),
+        };
+
+        let contents = part(
+            &client,
+            &base,
+            &cookie,
+            &format!("{api}/contents?recursive=true&fields=id,title,created,contentHandler.id"),
+        )
+        .await?
+        .map(|items| {
+            items
+                .iter()
+                // Folders are left out: the files added inside them are listed.
+                .filter(|c| c["contentHandler"]["id"].as_str() != Some("resource/x-bb-folder"))
+                .filter_map(|c| {
+                    Some(NewContent {
+                        id: c["id"].as_str()?.to_string(),
+                        title: c["title"].as_str()?.trim().to_string(),
+                        created: c["created"].as_str().map(str::to_string),
+                    })
+                })
+                .collect()
+        });
+
+        all.push(CourseUpdates {
+            course_id,
+            announcements,
+            grades,
+            contents,
+        });
+    }
+    Ok(all)
 }
 
 // --- Saved Blackboard login --------------------------------------------------
@@ -912,6 +1308,9 @@ pub fn run() {
             fetch_text,
             blackboard_courses,
             blackboard_course_details,
+            blackboard_updates,
+            blackboard_download,
+            blackboard_open_course,
             blackboard_check_session,
             blackboard_sign_out,
             blackboard_open_sign_in,
@@ -933,4 +1332,38 @@ pub fn run() {
             show_main_window(_app);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn file_names_are_safe() {
+        assert_eq!(safe_file_name("Tema 4: Apuntes/Parte 1.pdf"), "Tema 4_ Apuntes_Parte 1.pdf");
+        assert_eq!(safe_file_name("  ..  "), "file");
+        assert_eq!(safe_file_name("Diseño de Interfaces"), "Diseño de Interfaces");
+    }
+
+    #[test]
+    fn announcement_paragraphs() {
+        let html = "<p>Hola a todos,</p><P>La entrega se&nbsp;retrasa.<br>Ánimo</p><div></div>";
+        assert_eq!(
+            html_to_paragraphs(html),
+            "Hola a todos,\nLa entrega se retrasa.\nÁnimo"
+        );
+    }
+
+    #[test]
+    fn grades_as_students_see_them() {
+        let graded = json!({"displayGrade": {"score": 8.5, "text": "8.50"}, "score": 8.5});
+        assert_eq!(grade_display(&graded, Some(10.0)).as_deref(), Some("8.5 / 10"));
+        let text = json!({"displayGrade": {"text": "Apto"}});
+        assert_eq!(grade_display(&text, Some(10.0)).as_deref(), Some("Apto"));
+        let only_score = json!({"score": 7.0});
+        assert_eq!(grade_display(&only_score, None).as_deref(), Some("7"));
+        assert_eq!(grade_display(&json!({"status": "NeedsGrading"}), Some(10.0)), None);
+        assert_eq!(grade_display(&json!({"score": 9.0, "exempt": true}), None), None);
+    }
 }

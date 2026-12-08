@@ -82,6 +82,11 @@ envía al propio Blackboard.
   está en "Ver asignaturas pasadas". El menú **⋯** de cada asignatura la mueve
   de un grupo a otro si la separación automática se equivoca. Pulsa una
   asignatura para ver solo sus entregas.
+- **Novedades** de los últimos 14 días: anuncios (pulsa para leerlos) y notas
+  nuevas o cambiadas, con un aviso para cada una. Marca **Añadido** para ver
+  también el contenido nuevo que suben los profesores; pulsa un archivo para
+  guardarlo en `Descargas/Academics/<asignatura>` y abrirlo. Lo nuevo lleva un
+  punto hasta que lo abres o pulsas **Marcar todo como leído**.
 - **Sincronización** al abrir la app y cada 30 minutos, además de
   **Sincronizar** junto a "Próximas entregas".
 - **Recordatorios**: un aviso el día antes de cada entrega y otro el mismo
