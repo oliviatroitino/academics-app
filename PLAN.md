@@ -148,6 +148,12 @@ two pieces reworked.
 
 ## Back burner
 
+- [ ] **Sync between devices** (Mac, Windows, phones; about 1.5 to 2 days). Done
+      marks, own items, Show/Hide fixes, professor edits, Updates read state and
+      language, stored online under the Blackboard account (e.g. a free Supabase
+      project) and pushed to every device within seconds. Never the password or
+      the calendar link. Chosen over iCloud (Apple-only) and a one-time QR transfer.
+
 - [ ] **Automatic sign-in for any university, not just UCJC.** The fill-in is
       limited to `ucjc.blackboard.com` / `ucjc.edu` (`UNIVERSITY_DOMAIN` in
       `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the

@@ -318,7 +318,8 @@ function normalizeName(name: string): string {
 }
 
 function courseForEvent(event: CalendarEvent): Course | undefined {
-  if (event.ownId) return config.courses.find((c) => c.id === event.courseId);
+  // Own items and deadlines read from Blackboard's calendar know their course.
+  if (event.ownId || event.courseId) return config.courses.find((c) => c.id === event.courseId);
   const itemId = event.gradebookItemId;
   if (!itemId) return undefined;
   return config.courses.find((c) => c.gradebook_item_ids.includes(itemId));
@@ -390,17 +391,18 @@ function enterApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
   signOutButton.hidden = false;
-  calendarLinkButton.hidden = false;
-  // The calendar link card is set-up only: shown while no link is saved.
-  settingsCard.hidden = config.ics_url !== null;
+  // Deadlines come from Blackboard now: no calendar link to set up.
+  calendarLinkButton.hidden = true;
+  settingsCard.hidden = true;
   renderAll();
   void matchCourses();
+  void syncCalendar();
 }
 
 function startAutoSync(): void {
   stopAutoSync();
   autoSyncTimer = window.setInterval(() => {
-    if (config.ics_url) void syncCalendar();
+    void syncCalendar();
   }, SYNC_EVERY_MINUTES * 60 * 1000);
 }
 
@@ -413,12 +415,17 @@ function stopAutoSync(): void {
  *  the calendar link is enough for deadlines and reminders. Started once at
  *  launch and kept running while the app is in the menu bar / tray. */
 function startBackgroundWork(): void {
+  // Signed out with an old calendar link saved: deadlines and reminders still
+  // work from the link. Signed in, entering the app syncs from Blackboard.
   if (config.ics_url) void syncCalendar();
   else void ensureNotificationPermission();
   startAutoSync();
 }
 
 /** Shows either the username/password fields or the "signs in as …" line. */
+/** True on phones: sign-in happens without a Blackboard window. */
+let isPhone = false;
+
 async function refreshSavedLogin(): Promise<void> {
   savedUsername = await invoke<string | null>("saved_login_username").catch(() => null);
   loginFields.hidden = savedUsername !== null;
@@ -462,6 +469,29 @@ async function signIn(automatic = false): Promise<void> {
       }
     }
     loginPassword.value = "";
+
+    // Phones: the app signs in itself, no Blackboard window.
+    if (isPhone) {
+      if (savedUsername === null && oneTimeLogin === null) {
+        signInStatus.textContent = t().phoneNeedsLogin;
+        return;
+      }
+      signInStatus.textContent = t().signingIn;
+      try {
+        await invoke("blackboard_sign_in_direct", { baseUrl, login: oneTimeLogin });
+        enterApp();
+      } catch (err) {
+        const code = String(err);
+        signInStatus.textContent =
+          code === "WRONG_LOGIN"
+            ? t().phoneWrongLogin
+            : code === "NO_LOGIN"
+              ? t().phoneNeedsLogin
+              : t().phoneSignInFailed(code);
+      }
+      return;
+    }
+
     const autofill = savedUsername !== null || oneTimeLogin !== null;
     let visible = !(automatic && autofill);
 
@@ -593,19 +623,73 @@ async function matchCourses(): Promise<void> {
   }
 }
 
-async function syncCalendar(): Promise<void> {
-  if (!config.ics_url) {
-    syncStatus.textContent = t().addLinkFirst;
-    return;
-  }
+/** One deadline from Blackboard's calendar (see blackboard_deadlines). */
+interface BlackboardDeadline {
+  id: string;
+  course_id: string | null;
+  title: string;
+  start: string | null;
+}
 
+/** Date ranges from 60 days ago to 240 days ahead, 30 days each
+ *  (Blackboard limits how long one calendar request can be). */
+function deadlineRanges(): [string, string][] {
+  const day = 24 * 60 * 60 * 1000;
+  const ranges: [string, string][] = [];
+  for (let from = -60; from < 240; from += 30) {
+    ranges.push([
+      new Date(Date.now() + from * day).toISOString(),
+      new Date(Date.now() + (from + 30) * day).toISOString(),
+    ]);
+  }
+  return ranges;
+}
+
+/** Your deadlines, read from Blackboard's calendar while signed in. Ids
+ *  match the old calendar feed's, so Done marks and reminders carry over. */
+async function fetchDeadlines(): Promise<CalendarEvent[]> {
+  const items = await invoke<BlackboardDeadline[]>("blackboard_deadlines", {
+    baseUrl: blackboardBase(),
+    ranges: deadlineRanges(),
+  });
+  const deadlines: CalendarEvent[] = [];
+  for (const item of items) {
+    if (!item.start) continue;
+    deadlines.push({
+      uid: `_blackboard.platform.gradebook2.GradableItem-${item.id}`,
+      summary: item.title || "(untitled)",
+      description: "",
+      location: "",
+      start: new Date(item.start),
+      end: null,
+      allDay: false,
+      gradebookItemId: item.id,
+      // Not item's "eventType": UCJC marks practicals as "Examen" too.
+      courseId: item.course_id,
+    });
+  }
+  return deadlines;
+}
+
+/** Deadlines from Blackboard; the old calendar link only as a backup
+ *  (signed out, or Blackboard's calendar not answering). */
+async function loadDeadlines(): Promise<CalendarEvent[]> {
+  try {
+    return await fetchDeadlines();
+  } catch (err) {
+    if (!config.ics_url) throw err;
+    const raw = await invoke<string>("fetch_text", { url: config.ics_url });
+    return parseIcs(raw);
+  }
+}
+
+async function syncCalendar(): Promise<void> {
   if (syncing) return;
   syncing = true;
   syncButton.disabled = true;
   syncStatus.textContent = t().syncing;
   try {
-    const raw = await invoke<string>("fetch_text", { url: config.ics_url });
-    feedEvents = parseIcs(raw);
+    feedEvents = await loadDeadlines();
     rebuildEvents();
     renderAll();
     await sendReminders();
@@ -616,7 +700,8 @@ async function syncCalendar(): Promise<void> {
     if (unmatchedCount() > 0) void matchCourses();
     else void syncUpdates();
   } catch (err) {
-    syncStatus.textContent = t().syncFailed(String(err));
+    syncStatus.textContent =
+      String(err) === "NOT_SIGNED_IN" ? t().signInToSync : t().syncFailed(String(err));
     syncStatus.title = "";
   } finally {
     syncing = false;
@@ -633,6 +718,11 @@ function applyLanguage(): void {
   setLanguage(language);
   languageSelect.value = language;
   applyStaticText();
+  if (isPhone) {
+    // No Blackboard window on phones: the app signs in itself.
+    document.querySelector('[data-i18n="signInHint"]')!.textContent = t().phoneSignInHint;
+    document.querySelector('[data-i18n="rememberLogin"]')!.textContent = t().rememberLoginPhone;
+  }
   renderSyncStatus();
   renderAll();
   void invoke("set_tray_labels", {
@@ -988,7 +1078,10 @@ function renderDayCell(day: Date, view: "week" | "month", inMonth: boolean): HTM
   if (dayEvents.length > max) {
     const more = document.createElement("div");
     more.className = "more";
-    more.textContent = t().moreCount(dayEvents.length - max);
+    // Narrow screens only have room for "+2".
+    more.textContent = window.matchMedia("(max-width: 600px)").matches
+      ? `+${dayEvents.length - max}`
+      : t().moreCount(dayEvents.length - max);
     cell.appendChild(more);
   }
   cell.addEventListener("click", () => {
@@ -2076,6 +2169,8 @@ loginPassword.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+  isPhone = await invoke<boolean>("is_phone").catch(() => false);
+  document.documentElement.classList.toggle("phone", isPhone);
   await loadConfig();
   applyLanguage();
   await refreshSavedLogin();

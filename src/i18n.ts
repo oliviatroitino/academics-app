@@ -37,6 +37,13 @@ const en = {
   signInWindowClosed: "The sign-in window was closed before signing in finished.",
   signInTimeout: "Stopped waiting after 10 minutes. Press Sign in to try again.",
   signInOpenFailed: (err: string) => `Couldn't open the sign-in window: ${err}`,
+  phoneSignInHint:
+    "The app uses your Blackboard account to find which course each deadline belongs to. " +
+    "Type your university username and password: the app signs in for you.",
+  phoneNeedsLogin: "Type your university username and password first.",
+  phoneWrongLogin: "Blackboard didn't accept that username and password. Check them and try again.",
+  phoneSignInFailed: (err: string) => `Couldn't sign in: ${err}`,
+  rememberLoginPhone: "Remember on this phone (saved in the Keychain)",
   signedOut: "Signed out.",
   sessionEnded: "Your Blackboard session ended. Sign in again.",
   cantReachBlackboard: (err: string) => `Couldn't reach Blackboard: ${err}`,
@@ -56,6 +63,7 @@ const en = {
   syncFailed: (err: string) => `Sync failed: ${err}`,
   addLinkFirst: "Add your calendar link first.",
   noCalendarYet: "No calendar synced yet.",
+  signInToSync: "Sign in to Blackboard to load your deadlines.",
   nothingYet: "Nothing here yet. Try Sync now.",
   nothingDue: "Nothing due right now.",
   showingOnly: (course: string) => `Showing only ${course}`,
@@ -184,6 +192,13 @@ const es: Strings = {
   signInWindowClosed: "La ventana de inicio de sesión se cerró antes de terminar.",
   signInTimeout: "Se dejó de esperar tras 10 minutos. Pulsa Iniciar sesión para volver a intentarlo.",
   signInOpenFailed: (err) => `No se pudo abrir la ventana de inicio de sesión: ${err}`,
+  phoneSignInHint:
+    "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
+    "Escribe tu usuario y contraseña de la universidad: la app inicia sesión por ti.",
+  phoneNeedsLogin: "Escribe primero tu usuario y contraseña de la universidad.",
+  phoneWrongLogin: "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo.",
+  phoneSignInFailed: (err) => `No se pudo iniciar sesión: ${err}`,
+  rememberLoginPhone: "Recordar en este teléfono (guardado en el Llavero)",
   signedOut: "Sesión cerrada.",
   sessionEnded: "Tu sesión de Blackboard ha caducado. Vuelve a iniciar sesión.",
   cantReachBlackboard: (err) => `No se pudo conectar con Blackboard: ${err}`,
@@ -203,6 +218,7 @@ const es: Strings = {
   syncFailed: (err) => `Error al sincronizar: ${err}`,
   addLinkFirst: "Primero añade el enlace de tu calendario.",
   noCalendarYet: "Todavía no se ha sincronizado el calendario.",
+  signInToSync: "Inicia sesión en Blackboard para cargar tus entregas.",
   nothingYet: "Aún no hay nada. Prueba a sincronizar.",
   nothingDue: "No tienes entregas pendientes.",
   showingOnly: (course) => `Solo ${course}`,

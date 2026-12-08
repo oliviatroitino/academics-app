@@ -175,7 +175,20 @@ fn parse_base_url(base_url: &str) -> Result<Url, String> {
     Url::parse(base_url).map_err(|e| format!("bad Blackboard address: {e}"))
 }
 
+/// Builds a `Cookie:` header for the Blackboard site. On phones it comes from
+/// the app's own sign-in (see `blackboard_sign_in_direct`).
+#[cfg(mobile)]
+fn cookie_header(app: &AppHandle, base: &Url) -> Result<String, String> {
+    use reqwest::cookie::CookieStore;
+    let jar = app.state::<PhoneSession>().jar();
+    jar.cookies(base)
+        .and_then(|value| value.to_str().ok().map(str::to_string))
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| NOT_SIGNED_IN.to_string())
+}
+
 /// Builds a `Cookie:` header from the app's cookie store for the Blackboard site.
+#[cfg(desktop)]
 fn cookie_header(app: &AppHandle, base: &Url) -> Result<String, String> {
     // Every window shares one cookie store; prefer the sign-in window if open.
     let window = app
@@ -328,6 +341,12 @@ async fn blackboard_check_session(app: AppHandle, base_url: String) -> Result<bo
 /// settings live in config.json, not in web storage, so they are kept.
 #[tauri::command]
 async fn blackboard_sign_out(app: AppHandle) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        app.state::<PhoneSession>().reset();
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
     if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
         let _ = window.close();
     }
@@ -479,6 +498,70 @@ async fn blackboard_course_details(
         instructors,
         topics: items.iter().filter_map(topic_from_item).collect(),
     })
+}
+
+// --- Deadlines from Blackboard's calendar ---------------------------------------
+
+/// One deadline (a gradebook item with a due date) from Blackboard's calendar.
+#[derive(Debug, Serialize)]
+pub struct Deadline {
+    /// Gradebook item id, e.g. "_1524007_1" (the same id the calendar feed used).
+    pub id: String,
+    pub course_id: Option<String>,
+    pub title: String,
+    pub start: Option<String>,
+}
+
+/// "2026-12-01T00:00:00.000Z"-style dates only, so they can't change the URL.
+fn valid_timestamp(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_digit() || "-:.TZ".contains(c))
+}
+
+/// Your deadlines from Blackboard's calendar (Calendario), for the given
+/// date ranges (each `[since, until]`; Blackboard limits how long one can be).
+/// Replaces the calendar link: no feed to set up, and each deadline comes with
+/// its course. Errors: NOT_SIGNED_IN.
+#[tauri::command]
+async fn blackboard_deadlines(
+    app: AppHandle,
+    base_url: String,
+    ranges: Vec<(String, String)>,
+) -> Result<Vec<Deadline>, String> {
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let client = reqwest::Client::new();
+    let mut deadlines: Vec<Deadline> = Vec::new();
+    for (since, until) in ranges {
+        if !valid_timestamp(&since) || !valid_timestamp(&until) {
+            return Err("unexpected date range".into());
+        }
+        let items = get_all_pages(
+            &client,
+            &base,
+            &cookie,
+            &format!("/learn/api/public/v1/calendars/items?since={since}&until={until}"),
+        )
+        .await?;
+        for item in items {
+            if item["type"].as_str() != Some("GradebookColumn") {
+                continue; // class sessions, personal events…
+            }
+            let Some(id) = item["id"].as_str() else { continue };
+            if deadlines.iter().any(|d| d.id == id) {
+                continue; // ranges can overlap at their edges
+            }
+            deadlines.push(Deadline {
+                id: id.to_string(),
+                course_id: item["calendarId"].as_str().map(str::to_string),
+                title: item["title"].as_str().unwrap_or_default().trim().to_string(),
+                start: item["end"]
+                    .as_str()
+                    .or_else(|| item["start"].as_str())
+                    .map(str::to_string),
+            });
+        }
+    }
+    Ok(deadlines)
 }
 
 // --- Updates (announcements, grades, new content) ---------------------------
@@ -894,27 +977,27 @@ pub struct SavedLogin {
 #[derive(Default)]
 struct OneTimeLogin(std::sync::Mutex<Option<SavedLogin>>);
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.blackboard";
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 const KEYCHAIN_ACCOUNT: &str = "login";
 
 /// The university's own domain, whose login page Blackboard sends you to.
 const UNIVERSITY_DOMAIN: &str = "ucjc.edu";
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn keychain_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
         .map_err(|e| format!("couldn't open the Keychain: {e}"))
 }
 
 fn load_saved_login() -> Option<SavedLogin> {
-    #[cfg(desktop)]
+    #[cfg(not(target_os = "android"))]
     {
         let json = keychain_entry().ok()?.get_password().ok()?;
         serde_json::from_str(&json).ok()
     }
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
     None
 }
 
@@ -926,7 +1009,7 @@ fn saved_login_username() -> Option<String> {
 
 #[tauri::command]
 fn save_login(username: String, password: String) -> Result<(), String> {
-    #[cfg(desktop)]
+    #[cfg(not(target_os = "android"))]
     {
         let json = serde_json::to_string(&SavedLogin { username, password })
             .map_err(|e| e.to_string())?;
@@ -934,7 +1017,7 @@ fn save_login(username: String, password: String) -> Result<(), String> {
             .set_password(&json)
             .map_err(|e| format!("couldn't save to the Keychain: {e}"))
     }
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
     {
         let _ = (username, password);
         Err("saving a login isn't available on this device yet".into())
@@ -943,13 +1026,127 @@ fn save_login(username: String, password: String) -> Result<(), String> {
 
 #[tauri::command]
 fn forget_login() -> Result<(), String> {
-    #[cfg(desktop)]
+    #[cfg(not(target_os = "android"))]
     match keychain_entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(format!("couldn't remove the saved login: {e}")),
     }
-    #[cfg(mobile)]
+    #[cfg(target_os = "android")]
     Ok(())
+}
+
+// --- Signing in on phones -------------------------------------------------------
+//
+// Phones can't open a second (Blackboard) window, and Android can't read a web
+// view's cookies, so on phones the app signs in itself: it loads the login
+// page, sends the same form the page would (with your saved username and
+// password) and keeps Blackboard's cookies in its own jar.
+
+/// Blackboard's cookies from the app's own sign-in (phones).
+#[derive(Default)]
+struct PhoneSession(std::sync::Mutex<std::sync::Arc<reqwest::cookie::Jar>>);
+
+impl PhoneSession {
+    fn jar(&self) -> std::sync::Arc<reqwest::cookie::Jar> {
+        self.0.lock().unwrap().clone()
+    }
+    fn reset(&self) {
+        *self.0.lock().unwrap() = Default::default();
+    }
+}
+
+/// Whether this is a phone build (no second windows, no tray).
+#[tauri::command]
+fn is_phone() -> bool {
+    cfg!(mobile)
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let needle = format!("{name}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let end = start + tag[start..].find('"')?;
+    Some(
+        tag[start..end]
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&"),
+    )
+}
+
+/// The fields of the page's login form (`<form … name="login">`), as the
+/// browser would send them: every named input with its value.
+fn login_form_fields(html: &str) -> Option<(String, Vec<(String, String)>)> {
+    let form_start = html
+        .match_indices("<form")
+        .map(|(i, _)| i)
+        .find(|&i| html[i..].split('>').next().is_some_and(|tag| tag.contains("name=\"login\"")))?;
+    let form_tag_end = form_start + html[form_start..].find('>')?;
+    let action = attribute(&html[form_start..form_tag_end], "action")?;
+    let form_end = form_tag_end + html[form_tag_end..].find("</form>").unwrap_or(html.len() - form_tag_end);
+    let body = &html[form_tag_end..form_end];
+    let fields = body
+        .match_indices("<input")
+        .filter_map(|(i, _)| {
+            let tag = body[i..].split('>').next()?;
+            let name = attribute(tag, "name")?;
+            Some((name, attribute(tag, "value").unwrap_or_default()))
+        })
+        .collect();
+    Some((action, fields))
+}
+
+/// Signs in to Blackboard without a window (phones), with the login just
+/// typed (`login`) or the saved one. Errors: "NO_LOGIN", "WRONG_LOGIN".
+#[tauri::command]
+async fn blackboard_sign_in_direct(
+    app: AppHandle,
+    base_url: String,
+    login: Option<SavedLogin>,
+) -> Result<(), String> {
+    let login = login.or_else(load_saved_login).ok_or("NO_LOGIN")?;
+    let base = parse_base_url(&base_url)?;
+    let session = app.state::<PhoneSession>();
+    session.reset();
+    let client = reqwest::Client::builder()
+        .cookie_provider(session.jar())
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let page = client
+        .get(base.clone())
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach Blackboard: {e}"))?;
+    let page_url = page.url().clone();
+    let html = page.text().await.map_err(|e| format!("couldn't read the login page: {e}"))?;
+    let (action, mut fields) =
+        login_form_fields(&html).ok_or("couldn't find the login form on Blackboard's page")?;
+    let target = page_url.join(&action).map_err(|e| format!("bad login address: {e}"))?;
+    if target.scheme() != "https" || target.host_str() != base.host_str() {
+        return Err("the login form points to another site; not sending the password".into());
+    }
+    for (name, value) in fields.iter_mut() {
+        match name.as_str() {
+            "user_id" => *value = login.username.clone(),
+            "password" => *value = login.password.clone(),
+            _ => {}
+        }
+    }
+    client
+        .post(target)
+        .form(&fields)
+        .send()
+        .await
+        .map_err(|e| format!("couldn't send the login: {e}"))?;
+
+    // Signed in if Blackboard now answers as you.
+    let cookie = cookie_header(&app, &base).map_err(|_| "WRONG_LOGIN".to_string())?;
+    match get_json(&reqwest::Client::new(), &base, &cookie, "/learn/api/public/v1/users/me?fields=id").await {
+        Ok(_) => Ok(()),
+        Err(e) if e == NOT_SIGNED_IN => Err("WRONG_LOGIN".into()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Only fill the login into HTTPS pages on the Blackboard site itself or on
@@ -1299,6 +1496,7 @@ pub fn run() {
 
     let app = builder
         .manage(OneTimeLogin::default())
+        .manage(PhoneSession::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -1334,11 +1532,14 @@ pub fn run() {
             blackboard_courses,
             blackboard_course_details,
             blackboard_updates,
+            blackboard_deadlines,
             blackboard_download,
             blackboard_open_course,
             blackboard_check_session,
             blackboard_sign_out,
             blackboard_open_sign_in,
+            blackboard_sign_in_direct,
+            is_phone,
             blackboard_show_sign_in,
             saved_login_username,
             save_login,
@@ -1363,6 +1564,26 @@ pub fn run() {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn finds_the_login_form() {
+        let html = r#"<form action="/webapps/portal/execute/changeLocale" name="locale_picker"><input type="hidden" name="x" value="no"></form>
+<form action="/webapps/login/" onsubmit="return validate_form( this, false, true );" method="POST" name="login" >
+<input type="hidden" name="locale" value="">
+<input type="text" name="user_id" id="user_id">
+<input type="password" name="password" id="password">
+<input type="submit" name="login" value="Iniciar sesi&oacute;n">
+<input type="hidden" name="action" value="login">
+<input type="hidden" name="blackboard.platform.security.NonceUtil.nonce.ajax" value="abc-123">
+</form>"#;
+        let (action, fields) = login_form_fields(html).unwrap();
+        assert_eq!(action, "/webapps/login/");
+        let get = |n: &str| fields.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str());
+        assert_eq!(get("blackboard.platform.security.NonceUtil.nonce.ajax"), Some("abc-123"));
+        assert_eq!(get("action"), Some("login"));
+        assert_eq!(get("user_id"), Some(""));
+        assert_eq!(get("x"), None); // from the other form
+    }
 
     #[test]
     fn file_names_are_safe() {
