@@ -74,6 +74,11 @@ ever sent to Blackboard itself.
   under "Show past courses". The **⋯** menu on a course moves it between the
   two if the automatic split gets one wrong. Click a course to see only its
   deadlines.
+- **Updates** from the last 14 days: announcements (click to read) and new
+  or changed grades, with a notification for each. Tick **Added** to also see
+  new content professors add; click a file to save it in
+  `Downloads/Academics/<course>` and open it. New items get a dot until you
+  open them or press **Mark all as read**.
 - **Sync** at launch and every 30 minutes, plus **Sync now** next to "Upcoming".
 - **Reminders**: one notification the day before a deadline and one on the
   day, never repeated. Items marked Done are skipped.

@@ -110,7 +110,8 @@ h1 {
   align-items: start;
 }
 
-.columns > .card {
+.columns > .card,
+.column > .card:last-child {
   margin-bottom: 0;
 }
 
@@ -499,4 +500,120 @@ button:hover {
   align-items: baseline;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+/* --- Updates ------------------------------------------------------------------ */
+
+.new-badge {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.toggle input {
+  margin: 0;
+}
+
+.updates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.update {
+  --course-color: var(--border);
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--course-color);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.update:hover {
+  background: var(--hover);
+}
+
+.update-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.update .kind {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.update .when {
+  flex: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.update .title {
+  margin-top: 0.1rem;
+  overflow-wrap: anywhere;
+}
+
+.update .course {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 0.1rem;
+}
+
+.update .announcement-text {
+  margin-top: 0.5rem;
+  white-space: pre-wrap;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  cursor: text;
+  user-select: text;
+}
+
+.update.unread .title {
+  font-weight: 600;
+}
+
+.update.unread .kind::before {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 0.05rem;
+}
+
+.update.kind-grade .title {
+  font-variant-numeric: tabular-nums;
+}
+
+.update .download-status {
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--accent);
 }

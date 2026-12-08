@@ -92,12 +92,31 @@
             </div>
           </section>
 
-          <section class="card">
-            <h2 data-i18n="courses"></h2>
-            <p class="hint" data-i18n="coursesHint"></p>
-            <p id="match-status" class="hint"></p>
-            <div id="courses-list" class="courses-list"></div>
-          </section>
+          <div class="column">
+            <section class="card" id="updates-card">
+              <div class="card-header">
+                <h2>
+                  <span data-i18n="updates"></span>
+                  <span id="updates-new" class="new-badge" hidden></span>
+                </h2>
+                <div class="sync-line">
+                  <label class="toggle" data-i18n-title="addedTitle">
+                    <input id="show-added" type="checkbox" />
+                    <span data-i18n="addedToggle"></span>
+                  </label>
+                  <button id="mark-read-button" class="link-button" type="button" data-i18n="markAllRead"></button>
+                </div>
+              </div>
+              <div id="updates-list" class="updates-list"></div>
+            </section>
+
+            <section class="card">
+              <h2 data-i18n="courses"></h2>
+              <p class="hint" data-i18n="coursesHint"></p>
+              <p id="match-status" class="hint"></p>
+              <div id="courses-list" class="courses-list"></div>
+            </section>
+          </div>
         </div>
       </div>
     </main>

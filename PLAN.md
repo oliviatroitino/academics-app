@@ -95,6 +95,17 @@ two pieces reworked.
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
 
+## Updates feed (done, Dec 2026)
+
+- [x] "Updates" card, like Blackboard's Activity tab: announcements and grades
+      from the last 14 days; "Added" toggle (off by default) for new course content
+- [x] Grades: remembered at each sync, new/changed ones listed (first sync silent)
+- [x] Unread dots, "N new" badge, Mark all as read; course filter applies
+- [x] Notifications for new announcements and grades
+- [x] Click an Added file: saved to Downloads/Academics/<course> and opened;
+      items without files open the course in a Blackboard window
+- [ ] Check grade-change detection when a professor next grades something
+
 ## Saved login (done, Dec 2026)
 
 - [x] Username/password on the sign-in screen, saved in the macOS Keychain
@@ -118,13 +129,5 @@ two pieces reworked.
       `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the
       login page's host from the first manual sign-in, or derive it from the
       Blackboard address the user enters; test against other universities' pages.
-- [ ] **"Updates" section, like Blackboard's Activity tab.** A feed of what's new
-      across your courses. By default it shows **announcements** and **grades**
-      (new or updated). A toggle, **"Added"**, also shows **new course content**
-      that professors add; off by default.
-      Ideas to check first (students' access not verified): announcements via
-      `/courses/{id}/announcements`, your grades via the gradebook API, new content
-      from the `created` dates in `/courses/{id}/contents`. Possibly notifications
-      for new grades/announcements, reusing the reminder system.
 - [ ] **Mac download.** Releases only have Windows installers; add a macOS job to
       the GitHub Actions build (unsigned, so it needs right-click → Open the first time).
