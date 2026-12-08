@@ -431,6 +431,13 @@ function startBackgroundWork(): void {
 /** True on phones: sign-in happens without a Blackboard window. */
 let isPhone = false;
 
+// A line under the sticky header once the page scrolls under it.
+window.addEventListener(
+  "scroll",
+  () => document.querySelector(".app-header")?.classList.toggle("scrolled", window.scrollY > 4),
+  { passive: true },
+);
+
 async function refreshSavedLogin(): Promise<void> {
   savedUsername = await invoke<string | null>("saved_login_username").catch(() => null);
   loginFields.hidden = savedUsername !== null;
@@ -1959,15 +1966,16 @@ async function updateReminders(): Promise<void> {
   else await sendReminders();
 }
 
-/** Hour of the "due tomorrow" (evening before) and "due today" (morning) reminders on phones. */
-const REMIND_TOMORROW_HOUR = 18;
-const REMIND_TODAY_HOUR = 9;
+/** Times ([hour, minute]) of the "due tomorrow" (evening before) and
+ *  "due today" (morning) reminders on phones. */
+const REMIND_TOMORROW_AT: [number, number] = [18, 0];
+const REMIND_TODAY_AT: [number, number] = [7, 30];
 /** iOS keeps at most 64 scheduled notifications per app. */
 const MAX_SCHEDULED = 60;
 
 /** Phones: replaces all scheduled reminders with fresh ones, one per day
  *  with deadlines: "due tomorrow" at 18:00 the evening before, and "due
- *  today" at 9:00 (only for deadlines still ahead at 9:00). Done items
+ *  today" at 7:30 (only for deadlines still ahead at 7:30). Done items
  *  are left out. Runs after every sync, Done and edit. */
 async function scheduleReminders(): Promise<void> {
   const now = new Date();
@@ -1993,7 +2001,7 @@ async function scheduleReminders(): Promise<void> {
 
     const eveningBefore = new Date(day);
     eveningBefore.setDate(eveningBefore.getDate() - 1);
-    eveningBefore.setHours(REMIND_TOMORROW_HOUR, 0, 0, 0);
+    eveningBefore.setHours(REMIND_TOMORROW_AT[0], REMIND_TOMORROW_AT[1], 0, 0);
     if (eveningBefore > now) {
       planned.push({
         at: eveningBefore,
@@ -2003,7 +2011,7 @@ async function scheduleReminders(): Promise<void> {
     }
 
     const morning = new Date(day);
-    morning.setHours(REMIND_TODAY_HOUR, 0, 0, 0);
+    morning.setHours(REMIND_TODAY_AT[0], REMIND_TODAY_AT[1], 0, 0);
     const stillAhead = dayEvents.filter((e) => e.allDay || e.start > morning);
     if (morning > now && stillAhead.length > 0) {
       planned.push({
