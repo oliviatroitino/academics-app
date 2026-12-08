@@ -25,12 +25,15 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # rustls instead of the default native-tls backend: it's pure Rust, so there's
 # nothing extra to install (no OpenSSL headers) when you first `cargo build` on your Mac.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# "cookies": on phones the app signs in itself and keeps Blackboard's cookies.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies"] }
 
 
 # Desktop only (Mac, Windows, Linux): start at login, and one running copy at a time.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
-# Saved Blackboard login in the macOS Keychain / Windows Credential Manager.
+
+# Saved Blackboard login: macOS and iPhone Keychain, Windows Credential Manager.
+[target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["apple-native", "windows-native"] }

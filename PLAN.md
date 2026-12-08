@@ -81,19 +81,29 @@ two pieces reworked.
 - [ ] Test sign-in window, cookie reading, notifications and the system tray icon
 - [ ] Test "Start at login" (uses the Windows registry instead of a Launch Agent)
 
-### Android and iOS (about 2 to 3 days)
+### iPhone (done, Dec 2026)
 
-- [ ] **Sign-in (1 to 2 days).** Phones can't open a second window, and Tauri's
-      `cookies_for_url` is unsupported on Android. Research another way to get a
-      Blackboard session (e.g. sign in inside the main view, or an in-app browser
-      plugin). Design it together with Step 4, which also needs the session.
-- [ ] **Reminders (about half a day).** Phones stop background timers. At each sync,
-      schedule "due tomorrow" / "due today" notifications with the phone instead,
-      and cancel them when a deadline is marked Done.
-- [ ] Hide desktop-only parts on phones (tray, Start at login, Sign out position)
-- [ ] Android: install Android Studio, run `npm run tauri android init`, test on a phone
-- [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
-      installs for 7 days at a time; a paid developer account ($99/year) avoids that.
+- [x] **Sign-in:** the app reads Blackboard's login form and posts it itself,
+      with a cookie jar (no second window). Saved login in the iPhone's Keychain.
+- [x] **Deadlines straight from Blackboard** (`calendars/items`), on every device:
+      no calendar link to set up; an old link is only a backup while signed out.
+- [x] **Reminders** scheduled with the phone: 18:00 the evening before, 7:30 on
+      the day; rescheduled after every sync, Done and edit. Works around two
+      iOS bugs in the notification plugin 2.4.0 (cancelAll, local time).
+- [x] **Phone layout:** safe areas, sticky top bar, stacked rows, dots in the month view.
+- [x] **Downloads** into Files › Academics › course; links and pages open in
+      the in-app browser, at the item itself.
+- [x] Installed on a real iPhone with a free Apple account (7 days at a time).
+      Debug build only for now: Xcode 16.3 hides the plugins' Swift start-up
+      functions in release builds. Recheck when the plugins or Xcode update.
+
+### Android (about 1 to 2 days)
+
+- [ ] Install Android Studio, run `npm run tauri android init`, test on a phone
+- [ ] Saved login: keyring doesn't support Android; use the Android Keystore
+- [ ] Recheck the notification plugin's scheduling and time handling on Android
+- [ ] Downloads: the Files-app link is iPhone-only; Android needs its own
+- [ ] A downloadable `.apk` in the GitHub release (no store account needed)
 
 ## Your own assignments and exams (done, Dec 2026)
 
@@ -147,6 +157,12 @@ two pieces reworked.
 - [x] One-colour menu-bar icon (Mac) and a new app icon in every size
 
 ## Back burner
+
+- [ ] **Sync between devices** (Mac, Windows, phones; about 1.5 to 2 days). Done
+      marks, own items, Show/Hide fixes, professor edits, Updates read state and
+      language, stored online under the Blackboard account (e.g. a free Supabase
+      project) and pushed to every device within seconds. Never the password or
+      the calendar link. Chosen over iCloud (Apple-only) and a one-time QR transfer.
 
 - [ ] **Automatic sign-in for any university, not just UCJC.** The fill-in is
       limited to `ucjc.blackboard.com` / `ucjc.edu` (`UNIVERSITY_DOMAIN` in

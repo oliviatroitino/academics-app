@@ -4,6 +4,9 @@ import {
   isPermissionGranted,
   requestPermission,
   sendNotification,
+  Schedule,
+  cancel,
+  pending,
 } from "@tauri-apps/plugin-notification";
 import { parseIcs, type CalendarEvent } from "./ics-parser";
 import {
@@ -318,7 +321,8 @@ function normalizeName(name: string): string {
 }
 
 function courseForEvent(event: CalendarEvent): Course | undefined {
-  if (event.ownId) return config.courses.find((c) => c.id === event.courseId);
+  // Own items and deadlines read from Blackboard's calendar know their course.
+  if (event.ownId || event.courseId) return config.courses.find((c) => c.id === event.courseId);
   const itemId = event.gradebookItemId;
   if (!itemId) return undefined;
   return config.courses.find((c) => c.gradebook_item_ids.includes(itemId));
@@ -340,6 +344,8 @@ async function toggleDone(event: CalendarEvent): Promise<void> {
   }
   await saveConfig();
   renderAll();
+  // Phones: a deadline marked Done shouldn't remind you later.
+  if (isPhone) void updateReminders();
 }
 
 function renderAll(): void {
@@ -390,17 +396,18 @@ function enterApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
   signOutButton.hidden = false;
-  calendarLinkButton.hidden = false;
-  // The calendar link card is set-up only: shown while no link is saved.
-  settingsCard.hidden = config.ics_url !== null;
+  // Deadlines come from Blackboard now: no calendar link to set up.
+  calendarLinkButton.hidden = true;
+  settingsCard.hidden = true;
   renderAll();
   void matchCourses();
+  void syncCalendar();
 }
 
 function startAutoSync(): void {
   stopAutoSync();
   autoSyncTimer = window.setInterval(() => {
-    if (config.ics_url) void syncCalendar();
+    void syncCalendar();
   }, SYNC_EVERY_MINUTES * 60 * 1000);
 }
 
@@ -413,12 +420,24 @@ function stopAutoSync(): void {
  *  the calendar link is enough for deadlines and reminders. Started once at
  *  launch and kept running while the app is in the menu bar / tray. */
 function startBackgroundWork(): void {
+  // Signed out with an old calendar link saved: deadlines and reminders still
+  // work from the link. Signed in, entering the app syncs from Blackboard.
   if (config.ics_url) void syncCalendar();
   else void ensureNotificationPermission();
   startAutoSync();
 }
 
 /** Shows either the username/password fields or the "signs in as …" line. */
+/** True on phones: sign-in happens without a Blackboard window. */
+let isPhone = false;
+
+// A line under the sticky header once the page scrolls under it.
+window.addEventListener(
+  "scroll",
+  () => document.querySelector(".app-header")?.classList.toggle("scrolled", window.scrollY > 4),
+  { passive: true },
+);
+
 async function refreshSavedLogin(): Promise<void> {
   savedUsername = await invoke<string | null>("saved_login_username").catch(() => null);
   loginFields.hidden = savedUsername !== null;
@@ -462,6 +481,29 @@ async function signIn(automatic = false): Promise<void> {
       }
     }
     loginPassword.value = "";
+
+    // Phones: the app signs in itself, no Blackboard window.
+    if (isPhone) {
+      if (savedUsername === null && oneTimeLogin === null) {
+        signInStatus.textContent = t().phoneNeedsLogin;
+        return;
+      }
+      signInStatus.textContent = t().signingIn;
+      try {
+        await invoke("blackboard_sign_in_direct", { baseUrl, login: oneTimeLogin });
+        enterApp();
+      } catch (err) {
+        const code = String(err);
+        signInStatus.textContent =
+          code === "WRONG_LOGIN"
+            ? t().phoneWrongLogin
+            : code === "NO_LOGIN"
+              ? t().phoneNeedsLogin
+              : t().phoneSignInFailed(code);
+      }
+      return;
+    }
+
     const autofill = savedUsername !== null || oneTimeLogin !== null;
     let visible = !(automatic && autofill);
 
@@ -593,22 +635,76 @@ async function matchCourses(): Promise<void> {
   }
 }
 
-async function syncCalendar(): Promise<void> {
-  if (!config.ics_url) {
-    syncStatus.textContent = t().addLinkFirst;
-    return;
-  }
+/** One deadline from Blackboard's calendar (see blackboard_deadlines). */
+interface BlackboardDeadline {
+  id: string;
+  course_id: string | null;
+  title: string;
+  start: string | null;
+}
 
+/** Date ranges from 60 days ago to 240 days ahead, 30 days each
+ *  (Blackboard limits how long one calendar request can be). */
+function deadlineRanges(): [string, string][] {
+  const day = 24 * 60 * 60 * 1000;
+  const ranges: [string, string][] = [];
+  for (let from = -60; from < 240; from += 30) {
+    ranges.push([
+      new Date(Date.now() + from * day).toISOString(),
+      new Date(Date.now() + (from + 30) * day).toISOString(),
+    ]);
+  }
+  return ranges;
+}
+
+/** Your deadlines, read from Blackboard's calendar while signed in. Ids
+ *  match the old calendar feed's, so Done marks and reminders carry over. */
+async function fetchDeadlines(): Promise<CalendarEvent[]> {
+  const items = await invoke<BlackboardDeadline[]>("blackboard_deadlines", {
+    baseUrl: blackboardBase(),
+    ranges: deadlineRanges(),
+  });
+  const deadlines: CalendarEvent[] = [];
+  for (const item of items) {
+    if (!item.start) continue;
+    deadlines.push({
+      uid: `_blackboard.platform.gradebook2.GradableItem-${item.id}`,
+      summary: item.title || "(untitled)",
+      description: "",
+      location: "",
+      start: new Date(item.start),
+      end: null,
+      allDay: false,
+      gradebookItemId: item.id,
+      // Not item's "eventType": UCJC marks practicals as "Examen" too.
+      courseId: item.course_id,
+    });
+  }
+  return deadlines;
+}
+
+/** Deadlines from Blackboard; the old calendar link only as a backup
+ *  (signed out, or Blackboard's calendar not answering). */
+async function loadDeadlines(): Promise<CalendarEvent[]> {
+  try {
+    return await fetchDeadlines();
+  } catch (err) {
+    if (!config.ics_url) throw err;
+    const raw = await invoke<string>("fetch_text", { url: config.ics_url });
+    return parseIcs(raw);
+  }
+}
+
+async function syncCalendar(): Promise<void> {
   if (syncing) return;
   syncing = true;
   syncButton.disabled = true;
   syncStatus.textContent = t().syncing;
   try {
-    const raw = await invoke<string>("fetch_text", { url: config.ics_url });
-    feedEvents = parseIcs(raw);
+    feedEvents = await loadDeadlines();
     rebuildEvents();
     renderAll();
-    await sendReminders();
+    await updateReminders();
     lastSynced = new Date();
     renderSyncStatus();
     // New deadlines that aren't in any course yet: ask Blackboard again
@@ -616,7 +712,8 @@ async function syncCalendar(): Promise<void> {
     if (unmatchedCount() > 0) void matchCourses();
     else void syncUpdates();
   } catch (err) {
-    syncStatus.textContent = t().syncFailed(String(err));
+    syncStatus.textContent =
+      String(err) === "NOT_SIGNED_IN" ? t().signInToSync : t().syncFailed(String(err));
     syncStatus.title = "";
   } finally {
     syncing = false;
@@ -633,6 +730,11 @@ function applyLanguage(): void {
   setLanguage(language);
   languageSelect.value = language;
   applyStaticText();
+  if (isPhone) {
+    // No Blackboard window on phones: the app signs in itself.
+    document.querySelector('[data-i18n="signInHint"]')!.textContent = t().phoneSignInHint;
+    document.querySelector('[data-i18n="rememberLogin"]')!.textContent = t().rememberLoginPhone;
+  }
   renderSyncStatus();
   renderAll();
   void invoke("set_tray_labels", {
@@ -988,7 +1090,10 @@ function renderDayCell(day: Date, view: "week" | "month", inMonth: boolean): HTM
   if (dayEvents.length > max) {
     const more = document.createElement("div");
     more.className = "more";
-    more.textContent = t().moreCount(dayEvents.length - max);
+    // Narrow screens only have room for "+2".
+    more.textContent = window.matchMedia("(max-width: 600px)").matches
+      ? `+${dayEvents.length - max}`
+      : t().moreCount(dayEvents.length - max);
     cell.appendChild(more);
   }
   cell.addEventListener("click", () => {
@@ -1235,7 +1340,7 @@ async function saveOwnItems(): Promise<void> {
   rebuildEvents();
   await saveConfig();
   renderAll();
-  await sendReminders();
+  await updateReminders();
 }
 
 // --- Courses ---------------------------------------------------------------
@@ -1770,12 +1875,22 @@ async function download(item: FeedItem): Promise<void> {
       contentId: item.contentId,
     });
     if (saved.length === 0) {
-      await invoke("blackboard_open_course", { baseUrl: blackboardBase(), courseId: course.id });
+      await invoke("blackboard_open_content", {
+        baseUrl: blackboardBase(),
+        courseId: course.id,
+        contentId: item.contentId,
+      });
       downloadStatus.set(item.id, t().openedInBlackboard);
     } else {
       downloadStatus.set(
         item.id,
-        saved.length === 1 ? t().savedTo(course.name) : t().savedFiles(saved.length, course.name),
+        isPhone
+          ? saved.length === 1
+            ? t().savedToPhone(course.name)
+            : t().savedFilesPhone(saved.length, course.name)
+          : saved.length === 1
+            ? t().savedTo(course.name)
+            : t().savedFiles(saved.length, course.name),
       );
     }
   } catch (err) {
@@ -1842,6 +1957,92 @@ async function ensureNotificationPermission(): Promise<boolean> {
     granted = result === "granted";
   }
   return granted;
+}
+
+/** Phones schedule reminders with the phone itself, so they arrive even
+ *  when the app is closed; computers send them while the app runs. */
+async function updateReminders(): Promise<void> {
+  if (isPhone) await scheduleReminders();
+  else await sendReminders();
+}
+
+/** Times ([hour, minute]) of the "due tomorrow" (evening before) and
+ *  "due today" (morning) reminders on phones. */
+const REMIND_TOMORROW_AT: [number, number] = [18, 0];
+const REMIND_TODAY_AT: [number, number] = [7, 30];
+/** iOS keeps at most 64 scheduled notifications per app. */
+const MAX_SCHEDULED = 60;
+
+/** Phones: replaces all scheduled reminders with fresh ones, one per day
+ *  with deadlines: "due tomorrow" at 18:00 the evening before, and "due
+ *  today" at 7:30 (only for deadlines still ahead at 7:30). Done items
+ *  are left out. Runs after every sync, Done and edit. */
+async function scheduleReminders(): Promise<void> {
+  const now = new Date();
+  const byDay = new Map<string, CalendarEvent[]>();
+  for (const e of events) {
+    if (isDone(e) || e.start <= now) continue;
+    const key = isoDate(e.start);
+    const list = byDay.get(key) ?? [];
+    list.push(e);
+    byDay.set(key, list);
+  }
+
+  const describe = (e: CalendarEvent) => {
+    const course = courseForEvent(e)?.name;
+    const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
+    return `${e.summary}${time}${course ? ` — ${course}` : ""}`;
+  };
+
+  const planned: { at: Date; title: string; body: string }[] = [];
+  for (const dayEvents of byDay.values()) {
+    const day = new Date(dayEvents[0].start);
+    day.setHours(0, 0, 0, 0);
+
+    const eveningBefore = new Date(day);
+    eveningBefore.setDate(eveningBefore.getDate() - 1);
+    eveningBefore.setHours(REMIND_TOMORROW_AT[0], REMIND_TOMORROW_AT[1], 0, 0);
+    if (eveningBefore > now) {
+      planned.push({
+        at: eveningBefore,
+        title: t().notifyDueTomorrow(dayEvents.length),
+        body: dayEvents.map(describe).join("\n"),
+      });
+    }
+
+    const morning = new Date(day);
+    morning.setHours(REMIND_TODAY_AT[0], REMIND_TODAY_AT[1], 0, 0);
+    const stillAhead = dayEvents.filter((e) => e.allDay || e.start > morning);
+    if (morning > now && stillAhead.length > 0) {
+      planned.push({
+        at: morning,
+        title: t().notifyDueToday(stillAhead.length),
+        body: stillAhead.map(describe).join("\n"),
+      });
+    }
+  }
+  planned.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  if (!(await ensureNotificationPermission())) return;
+  // Not cancelAll(): on iOS it fails (plugin 2.4 sends no ids).
+  const scheduled = await pending();
+  if (scheduled.length > 0) await cancel(scheduled.map((n) => n.id));
+  planned.slice(0, MAX_SCHEDULED).forEach((reminder, index) => {
+    sendNotification({
+      id: index + 1,
+      title: reminder.title,
+      body: reminder.body,
+      schedule: Schedule.at(asPhoneLocalTime(reminder.at)),
+    });
+  });
+}
+
+/** The notification plugin's iOS code (2.4.0) reads the time it's given
+ *  ("…Z", UTC) as if it were local time. Shift it by the time zone offset so
+ *  the reminder fires at the right local time. Check again on Android, and
+ *  when the plugin is updated. */
+function asPhoneLocalTime(date: Date): Date {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
 }
 
 /** Sends at most one "due today" and one "due tomorrow" notification per
@@ -2076,6 +2277,8 @@ loginPassword.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+  isPhone = await invoke<boolean>("is_phone").catch(() => false);
+  document.documentElement.classList.toggle("phone", isPhone);
   await loadConfig();
   applyLanguage();
   await refreshSavedLogin();

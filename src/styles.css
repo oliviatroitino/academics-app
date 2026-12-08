@@ -48,17 +48,30 @@ body {
 .container {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 1.75rem 1.75rem 3rem;
+  padding: 1.15rem 1.75rem 3rem;
 }
 
 /* --- Header ---------------------------------------------------------------- */
 
+/* Stays at the top while scrolling (below the clock on phones); a thin line
+   shows once the page is scrolled under it. */
 .app-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.9rem;
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 40;
+  padding: 0.6rem 0;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s;
+}
+
+.app-header.scrolled {
+  border-bottom-color: var(--border);
 }
 
 h1 {
@@ -971,4 +984,189 @@ button:hover {
 .mini-day.chosen {
   background: var(--accent);
   color: #fff;
+}
+
+/* --- Phones and narrow windows ------------------------------------------------- */
+
+/* Phones: keep clear of the notch / clock and the home bar, and never scroll
+   sideways. A strip in the page colour sits under the clock so scrolled
+   content doesn't show through it. */
+html.phone body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.phone body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  z-index: 50;
+}
+
+/* iOS zooms into any text box under 16 px when you tap it. */
+html.phone input,
+html.phone select,
+html.phone textarea {
+  font-size: 16px;
+}
+
+/* Bigger tap targets on touch screens. */
+html.phone .link-button,
+html.phone .view-switch button,
+html.phone .calendar-nav-button {
+  min-height: 36px;
+}
+
+html.phone .assignment .done-button,
+html.phone .assignment .edit-button {
+  min-height: 34px;
+  min-width: 40px;
+}
+
+/* No hover on touch screens: don't leave rows highlighted after a tap. */
+@media (hover: none) {
+  .update:hover,
+  .calendar .day:hover,
+  .mini-day:hover {
+    background: transparent;
+  }
+}
+
+@media (max-width: 600px) {
+  .container {
+    padding: 0.25rem 0.85rem 2rem;
+  }
+
+  /* Header: name and language on one line, the links under them. */
+  .app-header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .app-header > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  h1 {
+    font-size: 1.45rem;
+  }
+
+  .subtitle {
+    display: none;
+  }
+
+  /* Second row: Calendar link · Sign out … language on the right. */
+  .header-links {
+    flex: 1 1 100%;
+    gap: 1rem;
+    padding-top: 0;
+  }
+
+  .header-links .language-select {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .card {
+    padding: 1rem 0.95rem 1.1rem;
+    margin-bottom: 0.9rem;
+    border-radius: 14px;
+  }
+
+  .columns {
+    gap: 0.9rem;
+  }
+
+  .card-header {
+    gap: 0.5rem 0.75rem;
+  }
+
+  .view-switch {
+    order: 3;
+  }
+
+  /* Deadline rows: title on top, date and buttons on the line below. */
+  .assignment {
+    flex-wrap: wrap;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .assignment .left {
+    flex: 1 1 100%;
+  }
+
+  .assignment .right {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .assignment .right .due {
+    margin-right: auto;
+  }
+
+  /* Month view: coloured dots instead of titles; tap a day for the list. */
+  .calendar-month .day {
+    min-height: 3.1rem;
+    padding: 0.2rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 3px;
+  }
+
+  .calendar-month .day-number {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+
+  .calendar-month .chip {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--course-color);
+    font-size: 0;
+  }
+
+  .calendar-month .chip.overdue {
+    outline: 2px solid var(--overdue);
+    outline-offset: 1px;
+  }
+
+  .calendar-month .more {
+    font-size: 0.6rem;
+    line-height: 7px;
+  }
+
+  .calendar-title {
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* Add / edit form: one field per line. */
+  .item-row {
+    flex-direction: column;
+  }
+
+  .item-dialog {
+    padding: 1rem;
+  }
+
+  #ics-form {
+    flex-wrap: wrap;
+  }
+
+  #ics-form input {
+    flex: 1 1 100%;
+  }
 }
