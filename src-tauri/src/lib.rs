@@ -84,6 +84,9 @@ pub struct AppConfig {
     /// Rust only stores it.
     #[serde(default)]
     pub updates: Value,
+    /// How the Upcoming card shows deadlines: "list", "week" or "month".
+    #[serde(default)]
+    pub upcoming_view: Option<String>,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
