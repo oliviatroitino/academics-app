@@ -1,0 +1,245 @@
+// --- Sync between devices ---------------------------------------------------------
+//
+// Your Done marks, own items and course fixes are kept in one encrypted "vault"
+// on a small Supabase database (see supabase/schema.sql), so every device you
+// sign in on sees the same ones.
+//
+// No extra account or code: the key comes from your Blackboard password and
+// user id, which every one of your devices knows. Argon2id (slow on purpose)
+// turns them into 64 bytes:
+//   - the first 32 encrypt the data (XChaCha20-Poly1305), on the device;
+//   - the last 32 are a token the server checks (it stores only its sha256),
+//     so only your devices can read or change your vault.
+// The vault's id is a sha256 of the Blackboard site and user id: the server
+// never learns who you are, nor your password, nor what's in the vault.
+//
+// The derived key (never the password) is kept in the Keychain / Credential
+// Manager, so sync keeps working between sign-ins. A previous key is kept
+// after a password change, to re-encrypt the vault with the new one.
+
+use argon2::{Algorithm, Argon2, Params, Version};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use chacha20poly1305::{
+    aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
+    XChaCha20Poly1305, XNonce,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+/// The sync database. The publishable key is public by design: the database
+/// only allows the three checked functions in supabase/schema.sql.
+const SUPABASE_URL: &str = "https://lfzdayibejargnkmewds.supabase.co";
+const SUPABASE_KEY: &str = "sb_publishable_yHwbMwlxVJqrJn6QVg1ocA_zPVB060V";
+
+#[cfg(not(target_os = "android"))]
+const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.sync";
+#[cfg(not(target_os = "android"))]
+const KEYCHAIN_ACCOUNT: &str = "key";
+
+/// One person's vault key, derived from their password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VaultKey {
+    /// Which vault (hex sha256 of site + user id).
+    pub vault_id: String,
+    /// Encryption key (hex, 32 bytes).
+    pub key: String,
+    /// Token the server checks (hex, 32 bytes).
+    pub token: String,
+}
+
+/// What the Keychain keeps: the current key, and the one before a password change.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredKeys {
+    pub current: VaultKey,
+    pub previous: Option<VaultKey>,
+}
+
+/// The vault id for a Blackboard site ("ucjc.blackboard.com") and user id.
+pub fn vault_id(host: &str, user_id: &str) -> String {
+    hex::encode(Sha256::digest(format!("academics-sync-id-v1|{host}|{user_id}")))
+}
+
+/// Derives the vault key from the password. Takes about half a second.
+pub fn derive_key(host: &str, user_id: &str, password: &str) -> Result<VaultKey, String> {
+    let salt = Sha256::digest(format!("academics-sync-salt-v1|{host}|{user_id}"));
+    // 64 MiB, 3 passes: OWASP's recommended Argon2id strength.
+    let params = Params::new(64 * 1024, 3, 1, Some(64)).map_err(|e| e.to_string())?;
+    let mut out = [0u8; 64];
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), &salt[..16], &mut out)
+        .map_err(|e| format!("couldn't derive the sync key: {e}"))?;
+    Ok(VaultKey {
+        vault_id: vault_id(host, user_id),
+        key: hex::encode(&out[..32]),
+        token: hex::encode(&out[32..]),
+    })
+}
+
+fn cipher(key: &VaultKey) -> Result<XChaCha20Poly1305, String> {
+    let bytes = hex::decode(&key.key).map_err(|_| "bad sync key".to_string())?;
+    XChaCha20Poly1305::new_from_slice(&bytes).map_err(|_| "bad sync key".to_string())
+}
+
+/// Encrypts text: base64(24-byte nonce + ciphertext), bound to the vault id.
+pub fn encrypt(key: &VaultKey, plain: &str) -> Result<String, String> {
+    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let sealed = cipher(key)?
+        .encrypt(&nonce, Payload { msg: plain.as_bytes(), aad: key.vault_id.as_bytes() })
+        .map_err(|_| "couldn't encrypt the sync data".to_string())?;
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&sealed);
+    Ok(BASE64.encode(out))
+}
+
+/// Decrypts what `encrypt` made. Fails if the key is wrong or the data was changed.
+pub fn decrypt(key: &VaultKey, data: &str) -> Result<String, String> {
+    let bytes = BASE64.decode(data).map_err(|_| "unreadable sync data".to_string())?;
+    if bytes.len() < 24 {
+        return Err("unreadable sync data".into());
+    }
+    let (nonce, sealed) = bytes.split_at(24);
+    let plain = cipher(key)?
+        .decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad: key.vault_id.as_bytes() })
+        .map_err(|_| "WRONG_KEY".to_string())?;
+    String::from_utf8(plain).map_err(|_| "unreadable sync data".into())
+}
+
+// --- The Keychain ---------------------------------------------------------------
+
+#[cfg(not(target_os = "android"))]
+fn keychain_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
+        .map_err(|e| format!("couldn't open the Keychain: {e}"))
+}
+
+pub fn load_keys() -> Option<StoredKeys> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let json = keychain_entry().ok()?.get_password().ok()?;
+        serde_json::from_str(&json).ok()
+    }
+    #[cfg(target_os = "android")]
+    None
+}
+
+pub fn store_keys(keys: &StoredKeys) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let json = serde_json::to_string(keys).map_err(|e| e.to_string())?;
+        keychain_entry()?
+            .set_password(&json)
+            .map_err(|e| format!("couldn't save the sync key: {e}"))
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = keys;
+        Err("sync isn't available on this device yet".into())
+    }
+}
+
+pub fn forget_keys() {
+    #[cfg(not(target_os = "android"))]
+    if let Ok(entry) = keychain_entry() {
+        let _ = entry.delete_credential();
+    }
+}
+
+/// After deriving `new`: keep it, and keep the old key as `previous` when the
+/// password changed (same vault, different key), so the vault can be re-keyed.
+pub fn remember_key(new: VaultKey) -> Result<(), String> {
+    let previous = match load_keys() {
+        Some(old) if old.current.vault_id == new.vault_id && old.current != new => {
+            Some(old.current)
+        }
+        Some(old) if old.current == new => old.previous,
+        _ => None,
+    };
+    store_keys(&StoredKeys { current: new, previous })
+}
+
+// --- The server -------------------------------------------------------------------
+
+/// Calls one of the vault functions. Server errors come back as their message
+/// ("WRONG_KEY", "CONFLICT"), anything else as a readable error.
+async fn rpc(function: &str, body: Value) -> Result<Value, String> {
+    let response = reqwest::Client::new()
+        .post(format!("{SUPABASE_URL}/rest/v1/rpc/{function}"))
+        .header("apikey", SUPABASE_KEY)
+        .header("Authorization", format!("Bearer {SUPABASE_KEY}"))
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|e| format!("couldn't reach the sync server: {e}"))?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if status.is_success() {
+        return Ok(value);
+    }
+    match value["message"].as_str() {
+        Some(m @ ("WRONG_KEY" | "CONFLICT")) => Err(m.to_string()),
+        Some(m) => Err(format!("sync server: {m}")),
+        None => Err(format!("sync server: HTTP {}", status.as_u16())),
+    }
+}
+
+/// The vault's encrypted data and version, or None if there's none yet.
+pub async fn get(key: &VaultKey) -> Result<Option<(String, i64)>, String> {
+    let rows = rpc("sync_get", json!({ "p_id": key.vault_id, "p_token": key.token })).await?;
+    Ok(rows.as_array().and_then(|r| r.first()).and_then(|row| {
+        Some((row["data"].as_str()?.to_string(), row["version"].as_i64()?))
+    }))
+}
+
+/// Saves encrypted data based on `base_version` (0 if new); returns the new version.
+pub async fn put(key: &VaultKey, data: &str, base_version: i64) -> Result<i64, String> {
+    rpc(
+        "sync_put",
+        json!({ "p_id": key.vault_id, "p_token": key.token, "p_data": data, "p_base_version": base_version }),
+    )
+    .await?
+    .as_i64()
+    .ok_or_else(|| "sync server: unexpected answer".into())
+}
+
+/// Switches the vault from `old`'s token to `new`'s, saving data encrypted with `new`.
+pub async fn rekey(old: &VaultKey, new: &VaultKey, data: &str, base_version: i64) -> Result<i64, String> {
+    rpc(
+        "sync_rekey",
+        json!({
+            "p_id": new.vault_id, "p_old_token": old.token, "p_new_token": new.token,
+            "p_data": data, "p_base_version": base_version
+        }),
+    )
+    .await?
+    .as_i64()
+    .ok_or_else(|| "sync server: unexpected answer".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_password_same_key_other_password_other_key() {
+        let a = derive_key("ucjc.blackboard.com", "_123_1", "secret").unwrap();
+        let b = derive_key("ucjc.blackboard.com", "_123_1", "secret").unwrap();
+        let c = derive_key("ucjc.blackboard.com", "_123_1", "other").unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.vault_id, c.vault_id);
+        assert_ne!(a.key, c.key);
+        assert_ne!(a.token, c.token);
+        assert_ne!(a.vault_id, derive_key("ucjc.blackboard.com", "_124_1", "secret").unwrap().vault_id);
+    }
+
+    #[test]
+    fn encrypts_and_rejects_the_wrong_key() {
+        let key = derive_key("ucjc.blackboard.com", "_123_1", "secret").unwrap();
+        let sealed = encrypt(&key, "{\"done\":1}").unwrap();
+        assert_eq!(decrypt(&key, &sealed).unwrap(), "{\"done\":1}");
+        let wrong = derive_key("ucjc.blackboard.com", "_123_1", "other").unwrap();
+        assert_eq!(decrypt(&wrong, &sealed).unwrap_err(), "WRONG_KEY");
+    }
+}

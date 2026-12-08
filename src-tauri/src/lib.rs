@@ -7,6 +7,8 @@
 // TypeScript, so the Rust side stays easy to read while you're still getting
 // comfortable with the language.
 
+mod sync;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
@@ -91,6 +93,10 @@ pub struct AppConfig {
     /// shape is owned by the frontend (`OwnItem` in main.ts).
     #[serde(default)]
     pub own_items: Vec<Value>,
+    /// Sync between devices: the last synced document and its server version.
+    /// Shape owned by the frontend (device-sync.ts); the key is in the Keychain.
+    #[serde(default)]
+    pub sync: Value,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -341,6 +347,8 @@ async fn blackboard_check_session(app: AppHandle, base_url: String) -> Result<bo
 /// settings live in config.json, not in web storage, so they are kept.
 #[tauri::command]
 async fn blackboard_sign_out(app: AppHandle) -> Result<(), String> {
+    // Someone else may sign in next: forget this person's sync key too.
+    sync::forget_keys();
     #[cfg(mobile)]
     {
         app.state::<PhoneSession>().reset();
@@ -1134,6 +1142,89 @@ fn forget_login() -> Result<(), String> {
     Ok(())
 }
 
+// --- Sync between devices (see sync.rs) ---------------------------------------------
+
+/// Gets the sync key ready after signing in. With a password (typed now, or
+/// the saved login) it derives the key; without one it keeps the stored key
+/// if it belongs to this Blackboard user. Returns whether sync can run.
+#[tauri::command]
+async fn sync_unlock(app: AppHandle, base_url: String, password: Option<String>) -> Result<bool, String> {
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let me = get_json(&reqwest::Client::new(), &base, &cookie, "/learn/api/public/v1/users/me?fields=id").await?;
+    let user_id = me["id"].as_str().ok_or("Blackboard didn't say who you are")?.to_string();
+    let host = base.host_str().unwrap_or_default().to_string();
+
+    let password = password
+        .filter(|p| !p.is_empty())
+        .or_else(|| load_saved_login().map(|login| login.password));
+    match password {
+        Some(password) => {
+            let key = tauri::async_runtime::spawn_blocking(move || sync::derive_key(&host, &user_id, &password))
+                .await
+                .map_err(|e| e.to_string())??;
+            sync::remember_key(key)?;
+            Ok(true)
+        }
+        None => match sync::load_keys() {
+            Some(keys) if keys.current.vault_id == sync::vault_id(&host, &user_id) => Ok(true),
+            Some(_) => {
+                sync::forget_keys(); // someone else's
+                Ok(false)
+            }
+            None => Ok(false),
+        },
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncPulled {
+    /// The decrypted data (JSON text, made by the frontend).
+    pub data: String,
+    pub version: i64,
+    /// Encrypted with the key from before a password change: save it re-keyed.
+    pub rekey: bool,
+}
+
+/// Reads and decrypts your vault, or None if there's none yet.
+/// Errors: NO_KEY (sign in with your password first), WRONG_KEY.
+#[tauri::command]
+async fn sync_pull() -> Result<Option<SyncPulled>, String> {
+    let keys = sync::load_keys().ok_or("NO_KEY")?;
+    match sync::get(&keys.current).await {
+        Ok(None) => Ok(None),
+        Ok(Some((data, version))) => Ok(Some(SyncPulled {
+            data: sync::decrypt(&keys.current, &data)?,
+            version,
+            rekey: false,
+        })),
+        Err(e) if e == "WRONG_KEY" => {
+            // Set up with the password from before a change? Read it with that key.
+            let previous = keys.previous.ok_or("WRONG_KEY")?;
+            let (data, version) = sync::get(&previous).await?.ok_or("WRONG_KEY")?;
+            Ok(Some(SyncPulled { data: sync::decrypt(&previous, &data)?, version, rekey: true }))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Encrypts and saves your vault on top of `base_version` (0 if new); returns
+/// the new version. `rekey`: switch the vault to the current password's key.
+/// Errors: NO_KEY, WRONG_KEY, CONFLICT (pull, merge and try again).
+#[tauri::command]
+async fn sync_push(data: String, base_version: i64, rekey: bool) -> Result<i64, String> {
+    let keys = sync::load_keys().ok_or("NO_KEY")?;
+    let sealed = sync::encrypt(&keys.current, &data)?;
+    match (rekey, &keys.previous) {
+        (true, Some(previous)) => {
+            let version = sync::rekey(previous, &keys.current, &sealed, base_version).await?;
+            sync::store_keys(&sync::StoredKeys { current: keys.current.clone(), previous: None })?;
+            Ok(version)
+        }
+        _ => sync::put(&keys.current, &sealed, base_version).await,
+    }
+}
+
 // --- Signing in on phones -------------------------------------------------------
 //
 // Phones can't open a second (Blackboard) window, and Android can't read a web
@@ -1632,6 +1723,9 @@ pub fn run() {
             blackboard_course_details,
             blackboard_updates,
             blackboard_deadlines,
+            sync_unlock,
+            sync_pull,
+            sync_push,
             blackboard_download,
             blackboard_open_course,
             blackboard_open_content,
