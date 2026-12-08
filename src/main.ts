@@ -66,6 +66,21 @@ interface AppConfig {
   language: Language | null;
   updates: UpdatesState;
   upcoming_view: UpcomingView | null;
+  own_items: OwnItem[];
+}
+
+/** An assignment or exam you added yourself. */
+interface OwnItem {
+  id: string;
+  title: string;
+  kind: "assignment" | "exam";
+  /** Course id, or null for none (shown grey). */
+  course_id: string | null;
+  /** "YYYY-MM-DD" */
+  date: string;
+  /** "HH:MM", or null for all day. */
+  time: string | null;
+  notes: string;
 }
 
 type UpcomingView = "list" | "week" | "month";
@@ -165,7 +180,11 @@ let config: AppConfig = {
   language: null,
   updates: emptyUpdatesState(),
   upcoming_view: null,
+  own_items: [],
 };
+/** Deadlines from the Blackboard calendar feed. */
+let feedEvents: CalendarEvent[] = [];
+/** Everything shown: the feed plus your own items (see rebuildEvents). */
 let events: CalendarEvent[] = [];
 /** Course id the dashboard is filtered to, or null for all courses. */
 let selectedCourseId: string | null = null;
@@ -249,11 +268,31 @@ const updatesNew = document.querySelector<HTMLSpanElement>("#updates-new")!;
 const showAddedInput = document.querySelector<HTMLInputElement>("#show-added")!;
 const markReadButton = document.querySelector<HTMLButtonElement>("#mark-read-button")!;
 const viewButtons = document.querySelectorAll<HTMLButtonElement>(".view-switch button");
+const addItemButton = document.querySelector<HTMLButtonElement>("#add-item-button")!;
+const itemDialog = document.querySelector<HTMLDialogElement>("#item-dialog")!;
+const itemForm = document.querySelector<HTMLFormElement>("#item-form")!;
+const itemDialogTitle = document.querySelector<HTMLHeadingElement>("#item-dialog-title")!;
+const itemTitle = document.querySelector<HTMLInputElement>("#item-title")!;
+const itemType = document.querySelector<HTMLSelectElement>("#item-type")!;
+const itemCourse = document.querySelector<HTMLSelectElement>("#item-course")!;
+const itemDate = document.querySelector<HTMLInputElement>("#item-date")!;
+const itemTime = document.querySelector<HTMLInputElement>("#item-time")!;
+const itemDatePicker = document.querySelector<HTMLButtonElement>("#item-date-picker")!;
+const itemDatePopup = document.querySelector<HTMLDivElement>("#item-date-popup")!;
+/** First day of the month shown in the date pop-up. */
+let pickerMonth = new Date();
+const itemNotes = document.querySelector<HTMLTextAreaElement>("#item-notes")!;
+const itemDelete = document.querySelector<HTMLButtonElement>("#item-delete")!;
+const itemCancel = document.querySelector<HTMLButtonElement>("#item-cancel")!;
+/** Own item being edited in the dialog, or null when adding a new one. */
+let editingItem: OwnItem | null = null;
 
 // --- Persistence -----------------------------------------------------------
 
 async function loadConfig(): Promise<void> {
   config = await invoke<AppConfig>("load_config");
+  config.own_items ??= [];
+  rebuildEvents();
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
   showAddedInput.checked = config.updates.show_added;
@@ -279,6 +318,7 @@ function normalizeName(name: string): string {
 }
 
 function courseForEvent(event: CalendarEvent): Course | undefined {
+  if (event.ownId) return config.courses.find((c) => c.id === event.courseId);
   const itemId = event.gradebookItemId;
   if (!itemId) return undefined;
   return config.courses.find((c) => c.gradebook_item_ids.includes(itemId));
@@ -565,7 +605,8 @@ async function syncCalendar(): Promise<void> {
   syncStatus.textContent = t().syncing;
   try {
     const raw = await invoke<string>("fetch_text", { url: config.ics_url });
-    events = parseIcs(raw);
+    feedEvents = parseIcs(raw);
+    rebuildEvents();
     renderAll();
     await sendReminders();
     lastSynced = new Date();
@@ -597,6 +638,7 @@ function applyLanguage(): void {
   void invoke("set_tray_labels", {
     labels: {
       open: t().trayOpen,
+      add: t().trayAdd,
       sync: t().traySync,
       login: t().trayLogin,
       quit: t().trayQuit,
@@ -609,7 +651,7 @@ function applyLanguage(): void {
 function renderSyncStatus(): void {
   if (!lastSynced) return;
   syncStatus.textContent = t().synced(formatTime(lastSynced));
-  syncStatus.title = t().syncedDetail(events.length, SYNC_EVERY_MINUTES);
+  syncStatus.title = t().syncedDetail(feedEvents.length, SYNC_EVERY_MINUTES);
 }
 
 // --- Dates -------------------------------------------------------------------
@@ -688,8 +730,22 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
   left.className = "left";
   const title = document.createElement("div");
   title.className = "title";
-  title.textContent = event.summary;
+  if (event.exam) {
+    const badge = document.createElement("span");
+    badge.className = "exam-badge";
+    badge.textContent = t().examBadge;
+    title.appendChild(badge);
+  }
+  title.append(event.summary);
+  if (event.ownId) title.title = t().ownBadgeHint;
   left.appendChild(title);
+
+  if (event.ownId && event.description) {
+    const notes = document.createElement("div");
+    notes.className = "notes";
+    notes.textContent = event.description;
+    left.appendChild(notes);
+  }
 
   if (course) {
     const courseLine = document.createElement("div");
@@ -716,6 +772,17 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
   const right = document.createElement("div");
   right.className = "right";
   right.appendChild(due);
+  const own = event.ownId ? config.own_items.find((i) => i.id === event.ownId) : undefined;
+  if (own) {
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "edit-button";
+    editButton.textContent = "✎";
+    editButton.title = t().editItem;
+    editButton.setAttribute("aria-label", t().editItem);
+    editButton.addEventListener("click", () => openItemDialog(own));
+    right.appendChild(editButton);
+  }
   right.appendChild(doneButton);
 
   row.appendChild(left);
@@ -893,7 +960,9 @@ function renderChip(event: CalendarEvent, withTime: boolean): HTMLDivElement {
   if (isDone(event)) chip.classList.add("done");
   else if (isOverdue(event)) chip.classList.add("overdue");
   const time = withTime && !event.allDay ? `${formatTime(event.start)} ` : "";
-  chip.textContent = `${time}${event.summary}`;
+  const exam = event.exam ? `${t().examBadge}: ` : "";
+  chip.textContent = `${time}${exam}${event.summary}`;
+  if (event.exam) chip.classList.add("exam");
   chip.title = course ? `${event.summary} — ${course.name}` : event.summary;
   return chip;
 }
@@ -982,6 +1051,191 @@ function renderViewSwitch(): void {
     button.classList.toggle("active", button.dataset.view === currentView());
     button.setAttribute("aria-pressed", String(button.dataset.view === currentView()));
   }
+}
+
+// --- Your own assignments and exams ---------------------------------------------
+//
+// Items that aren't on Blackboard, kept in the settings file. They're turned
+// into calendar events so the list, calendar, Done, reminders and the course
+// filter treat them like Blackboard deadlines.
+
+function ownItemToEvent(item: OwnItem): CalendarEvent {
+  const [year, month, day] = item.date.split("-").map(Number);
+  const [hours, minutes] = (item.time ?? "00:00").split(":").map(Number);
+  return {
+    uid: `own|${item.id}`,
+    summary: item.title,
+    description: item.notes,
+    location: "",
+    start: new Date(year, month - 1, day, hours, minutes),
+    end: null,
+    allDay: item.time === null,
+    gradebookItemId: null,
+    ownId: item.id,
+    courseId: item.course_id,
+    exam: item.kind === "exam",
+  };
+}
+
+function rebuildEvents(): void {
+  events = [...feedEvents, ...config.own_items.map(ownItemToEvent)].sort(
+    (a, b) => a.start.getTime() - b.start.getTime(),
+  );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** "YYYY-MM-DD", how own items store their date. */
+function isoDate(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+// The form shows dates as dd/mm/yyyy and times as 24-hour hh:mm, whatever the
+// computer's region: the browser's own date/time boxes follow the system
+// (mm/dd/yyyy and AM/PM on a US-English Mac).
+
+/** "2027-03-05" -> "05/03/2027" */
+function isoToDmy(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/** "5/3/2027", "05-03-27", "5.3.2027" -> "2027-03-05"; null if it isn't a real date. */
+function dmyToIso(text: string): string | null {
+  const match = text.trim().match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return isoDate(date);
+}
+
+/** "9", "9:30", "0930", "9.30", "14h" -> "09:00" / "09:30" / "14:00"; "" -> null;
+ *  undefined if it isn't a valid time. */
+function parseTime(text: string): string | null | undefined {
+  const value = text.trim().toLowerCase().replace(/h$/, "");
+  if (value === "") return null;
+  const match = value.match(/^(\d{1,2})(?:[:.]?(\d{2}))?$/);
+  if (!match) return undefined;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2] ?? "0");
+  if (hours > 23 || minutes > 59) return undefined;
+  return `${pad2(hours)}:${pad2(minutes)}`;
+}
+
+function fillCourseOptions(current: string | null): void {
+  itemCourse.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = t().noCourse;
+  itemCourse.appendChild(none);
+  // Current courses, plus the item's own course if it has since become past.
+  const courses = config.courses.filter((c) => isShown(c) || c.id === current);
+  for (const course of courses.sort((a, b) => a.name.localeCompare(b.name))) {
+    const option = document.createElement("option");
+    option.value = course.id;
+    option.textContent = course.name;
+    itemCourse.appendChild(option);
+  }
+  itemCourse.value = current ?? "";
+}
+
+function openDatePicker(): void {
+  const iso = dmyToIso(itemDate.value);
+  const shown = iso ? new Date(`${iso}T00:00`) : startOfToday();
+  pickerMonth = new Date(shown.getFullYear(), shown.getMonth(), 1);
+  itemDatePopup.hidden = false;
+  renderDatePicker();
+}
+
+function closeDatePicker(): void {
+  itemDatePopup.hidden = true;
+}
+
+function renderDatePicker(): void {
+  itemDatePopup.innerHTML = "";
+  const chosen = dmyToIso(itemDate.value);
+
+  const nav = document.createElement("div");
+  nav.className = "mini-nav";
+  const step = (label: string, title: string, months: number) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener("click", () => {
+      pickerMonth = new Date(pickerMonth.getFullYear(), pickerMonth.getMonth() + months, 1);
+      renderDatePicker();
+    });
+    return b;
+  };
+  const title = document.createElement("span");
+  title.textContent = capitalize(
+    pickerMonth.toLocaleDateString(locale(), { month: "long", year: "numeric" }),
+  );
+  nav.append(step("‹", t().previous, -1), title, step("›", t().next, 1));
+  itemDatePopup.appendChild(nav);
+
+  const grid = document.createElement("div");
+  grid.className = "mini-grid";
+  const monday = startOfWeek(pickerMonth);
+  for (let i = 0; i < 7; i++) {
+    const name = document.createElement("span");
+    name.className = "mini-weekday";
+    name.textContent = capitalize(
+      addDays(monday, i).toLocaleDateString(locale(), { weekday: "narrow" }),
+    );
+    grid.appendChild(name);
+  }
+  const last = new Date(pickerMonth.getFullYear(), pickerMonth.getMonth() + 1, 0);
+  for (let day = monday; day <= last || day.getDay() !== 1; day = addDays(day, 1)) {
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "mini-day";
+    cell.textContent = String(day.getDate());
+    if (day.getMonth() !== pickerMonth.getMonth()) cell.classList.add("outside");
+    if (sameDay(day, startOfToday())) cell.classList.add("is-today");
+    if (chosen === isoDate(day)) cell.classList.add("chosen");
+    const picked = day;
+    cell.addEventListener("click", () => {
+      itemDate.value = isoToDmy(isoDate(picked));
+      itemDate.setCustomValidity("");
+      closeDatePicker();
+    });
+    grid.appendChild(cell);
+  }
+  itemDatePopup.appendChild(grid);
+}
+
+/** Opens the form, empty for a new item or filled in to edit `item`. */
+function openItemDialog(item: OwnItem | null): void {
+  editingItem = item;
+  itemDialogTitle.textContent = item ? t().editItemTitle : t().addItemTitle;
+  itemTitle.value = item?.title ?? "";
+  itemType.value = item?.kind ?? "assignment";
+  fillCourseOptions(item ? item.course_id : selectedCourseId);
+  itemDate.value = isoToDmy(item?.date ?? isoDate(selectedDay ?? startOfToday()));
+  itemDate.setCustomValidity("");
+  itemTime.setCustomValidity("");
+  closeDatePicker();
+  itemTime.value = item?.time ?? "";
+  itemNotes.value = item?.notes ?? "";
+  itemDelete.hidden = item === null;
+  itemDelete.textContent = t().deleteItem;
+  itemDelete.dataset.armed = "";
+  itemDialog.showModal();
+  itemTitle.focus();
+}
+
+async function saveOwnItems(): Promise<void> {
+  rebuildEvents();
+  await saveConfig();
+  renderAll();
+  await sendReminders();
 }
 
 // --- Courses ---------------------------------------------------------------
@@ -1693,9 +1947,89 @@ signOutButton.addEventListener("click", () => {
   void signOut();
 });
 
+// "Quick add…" in the menu bar / tray menu: the window is shown by Rust.
+void listen("tray-add", () => {
+  if (!itemDialog.open) openItemDialog(null);
+});
+
 // "Sync now" in the menu bar / tray menu.
 void listen("tray-sync", () => {
   void syncCalendar();
+});
+
+addItemButton.addEventListener("click", () => openItemDialog(null));
+
+itemCancel.addEventListener("click", () => itemDialog.close());
+
+// Typing clears an earlier "wrong format" message.
+itemDate.addEventListener("input", () => itemDate.setCustomValidity(""));
+itemTime.addEventListener("input", () => itemTime.setCustomValidity(""));
+
+// 📅 opens a small month calendar under the date box; picking a day fills
+// the box. It closes on 📅 again, a click anywhere else in the form, or Esc.
+itemDatePicker.addEventListener("click", (e) => {
+  e.stopPropagation();
+  e.preventDefault(); // inside a <label>: don't also focus the text box
+  if (itemDatePopup.hidden) openDatePicker();
+  else closeDatePicker();
+});
+itemDatePopup.addEventListener("click", (e) => {
+  e.stopPropagation();
+  e.preventDefault();
+});
+itemDialog.addEventListener("click", closeDatePicker);
+itemDialog.addEventListener("cancel", (e) => {
+  // Esc closes the calendar first, the form only on a second Esc.
+  if (!itemDatePopup.hidden) {
+    e.preventDefault();
+    closeDatePicker();
+  }
+});
+
+itemForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const title = itemTitle.value.trim();
+  const date = dmyToIso(itemDate.value);
+  const time = parseTime(itemTime.value);
+  itemDate.setCustomValidity(date ? "" : t().badDate);
+  itemTime.setCustomValidity(time === undefined ? t().badTime : "");
+  if (!itemForm.reportValidity() || !title || !date || time === undefined) return;
+  const values = {
+    title,
+    kind: itemType.value === "exam" ? ("exam" as const) : ("assignment" as const),
+    course_id: itemCourse.value || null,
+    date,
+    time,
+    notes: itemNotes.value.trim(),
+  };
+  if (editingItem) {
+    const moved = editingItem.date !== values.date || editingItem.time !== values.time;
+    Object.assign(editingItem, values);
+    // A new date may need new reminders.
+    if (moved) {
+      const uid = `own|${editingItem.id}`;
+      config.notified_keys = config.notified_keys.filter((k) => !k.startsWith(`${uid}|`));
+    }
+  } else {
+    config.own_items.push({ id: crypto.randomUUID(), ...values });
+  }
+  itemDialog.close();
+  await saveOwnItems();
+});
+
+// Delete asks for a second click instead of a pop-up.
+itemDelete.addEventListener("click", async () => {
+  if (!editingItem) return;
+  if (itemDelete.dataset.armed !== "yes") {
+    itemDelete.dataset.armed = "yes";
+    itemDelete.textContent = t().deleteSure;
+    return;
+  }
+  const id = editingItem.id;
+  config.own_items = config.own_items.filter((i) => i.id !== id);
+  config.done_event_ids = config.done_event_ids.filter((uid) => uid !== `own|${id}`);
+  itemDialog.close();
+  await saveOwnItems();
 });
 
 for (const button of viewButtons) {

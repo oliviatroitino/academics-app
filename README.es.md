@@ -75,7 +75,7 @@ Tus entregas y asignaturas aparecen enseguida. Al cerrar la ventana, la app
 sigue funcionando en la bandeja del sistema (Windows: abajo a la derecha,
 quizá detrás de la flecha **^**; Mac: la barra de menús), así que los
 recordatorios siguen llegando. Pulsa el icono de la bandeja para **Abrir**,
-**Sincronizar**, **Abrir al iniciar sesión** y **Salir**.
+**Añadir rápido…**, **Sincronizar**, **Abrir al iniciar sesión** y **Salir**.
 
 ## Cómo obtener el enlace del calendario
 
@@ -104,6 +104,12 @@ envía al propio Blackboard.
 - **Próximas entregas**, agrupadas en Atrasadas (últimos 7 días), Hoy,
   Mañana, Próximos 7 días y Más adelante. **Hecho** pasa una entrega a la
   sección plegada "Entregas pasadas", donde **Deshacer** la recupera.
+- **Tus propias entregas y exámenes**, para lo que no está en Blackboard:
+  **+ Añadir** en "Próximas entregas" (o **Añadir rápido…** en el menú de la
+  bandeja). Elige una asignatura, o Ninguna para dejarlo en gris; los exámenes
+  llevan etiqueta. Funcionan como las entregas de Blackboard (Hecho,
+  recordatorios, calendario) y **✎** los edita o elimina. Solo se guardan en tu
+  ordenador.
 - Selector **Lista / Semana / Mes** en "Próximas entregas": las vistas de mes
   y semana muestran las entregas con el color de su asignatura; pulsa un día
   para ver sus entregas y marcarlas como hechas.

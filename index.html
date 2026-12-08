@@ -82,6 +82,7 @@
           <section class="card">
             <div class="card-header">
               <h2 data-i18n="upcoming"></h2>
+              <button id="add-item-button" class="add-button" type="button" data-i18n="addItem" data-i18n-title="addItemHint"></button>
               <div class="view-switch" role="group" data-i18n-title="viewLabel">
                 <button type="button" data-view="list" data-i18n="viewList"></button>
                 <button type="button" data-view="week" data-i18n="viewWeek"></button>
@@ -125,5 +126,52 @@
         </div>
       </div>
     </main>
+
+    <!-- Add / edit one of your own assignments or exams. -->
+    <dialog id="item-dialog" class="item-dialog">
+      <form id="item-form" method="dialog">
+        <h2 id="item-dialog-title"></h2>
+        <label>
+          <span data-i18n="itemTitle"></span>
+          <input id="item-title" type="text" required maxlength="200" autocomplete="off" />
+        </label>
+        <div class="item-row">
+          <label>
+            <span data-i18n="itemType"></span>
+            <select id="item-type">
+              <option value="assignment" data-i18n="typeAssignment"></option>
+              <option value="exam" data-i18n="typeExam"></option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="itemCourse"></span>
+            <select id="item-course"></select>
+          </label>
+        </div>
+        <div class="item-row">
+          <label>
+            <span data-i18n="itemDate"></span>
+            <span class="date-field">
+              <input id="item-date" type="text" inputmode="numeric" required autocomplete="off" data-i18n-placeholder="datePlaceholder" />
+              <button id="item-date-picker" class="picker-button" type="button" data-i18n-title="pickDate">📅</button>
+              <div id="item-date-popup" class="mini-calendar" hidden></div>
+            </span>
+          </label>
+          <label>
+            <span data-i18n="itemTime"></span>
+            <input id="item-time" type="text" inputmode="numeric" autocomplete="off" placeholder="hh:mm" />
+          </label>
+        </div>
+        <label>
+          <span data-i18n="itemNotes"></span>
+          <textarea id="item-notes" rows="3" maxlength="2000"></textarea>
+        </label>
+        <div class="item-buttons">
+          <button id="item-delete" class="danger-button" type="button" data-i18n="deleteItem"></button>
+          <button id="item-cancel" class="secondary-button" type="button" data-i18n="cancel"></button>
+          <button type="submit" data-i18n="save"></button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>
