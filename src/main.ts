@@ -10,6 +10,15 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { parseIcs, type CalendarEvent } from "./ics-parser";
 import {
+  captureLocal,
+  docToLocal,
+  emptyDoc,
+  mergeDocs,
+  parseDoc,
+  type Syncable,
+  type SyncDoc,
+} from "./device-sync";
+import {
   applyStaticText,
   defaultLanguage,
   locale,
@@ -70,6 +79,8 @@ interface AppConfig {
   updates: UpdatesState;
   upcoming_view: UpcomingView | null;
   own_items: OwnItem[];
+  /** Sync between devices: last synced document and its server version. */
+  sync: { doc: SyncDoc; version: number } | null;
 }
 
 /** An assignment or exam you added yourself. */
@@ -184,6 +195,7 @@ let config: AppConfig = {
   updates: emptyUpdatesState(),
   upcoming_view: null,
   own_items: [],
+  sync: null,
 };
 /** Deadlines from the Blackboard calendar feed. */
 let feedEvents: CalendarEvent[] = [];
@@ -306,7 +318,164 @@ async function loadConfig(): Promise<void> {
 
 async function saveConfig(): Promise<void> {
   await invoke("save_config", { config });
+  // A change that may need to reach your other devices.
+  if (!applyingSync) scheduleDeviceSync();
 }
+
+// --- Sync between devices ------------------------------------------------------
+//
+// See device-sync.ts (what syncs, merging) and src-tauri/src/sync.rs (key,
+// encryption, server). Runs after every change (1.5 s later), when the window
+// gets focus, and every 30 s while the app is open.
+
+const DEVICE_SYNC_EVERY_SECONDS = 30;
+let deviceSyncReady = false;
+let deviceSyncRunning = false;
+let deviceSyncAgain = false;
+let deviceSyncTimer: number | null = null;
+/** True while the app saves what it just received, so that save isn't synced back. */
+let applyingSync = false;
+/** A password typed for this sign-in only (not saved), used once to make the sync key. */
+let pendingSyncPassword: string | null = null;
+const deviceSyncStatus = document.querySelector<HTMLElement>("#device-sync-status")!;
+
+interface SyncPulled {
+  data: string;
+  version: number;
+  rekey: boolean;
+}
+
+function showDeviceSync(text: string, detail: string): void {
+  deviceSyncStatus.hidden = false;
+  deviceSyncStatus.textContent = text;
+  deviceSyncStatus.title = detail;
+}
+
+function localSyncable(): Syncable {
+  const professors: Record<string, string | null> = {};
+  for (const course of config.courses) professors[course.id] = course.professor;
+  return {
+    done_event_ids: config.done_event_ids,
+    own_items: config.own_items,
+    hidden_course_ids: config.hidden_course_ids,
+    shown_course_ids: config.shown_course_ids,
+    professors,
+    read_before: config.updates.read_before,
+    read_ids: config.updates.read_ids,
+  };
+}
+
+function applyLocalSyncable(synced: Syncable): void {
+  config.done_event_ids = synced.done_event_ids;
+  config.own_items = synced.own_items as OwnItem[];
+  config.hidden_course_ids = synced.hidden_course_ids;
+  config.shown_course_ids = synced.shown_course_ids;
+  for (const course of config.courses) {
+    if (course.id in synced.professors) course.professor = synced.professors[course.id];
+  }
+  config.updates.read_before = synced.read_before;
+  config.updates.read_ids = synced.read_ids;
+}
+
+/** After signing in: gets the sync key ready, then syncs. */
+async function startDeviceSync(): Promise<void> {
+  const password = pendingSyncPassword;
+  pendingSyncPassword = null;
+  try {
+    deviceSyncReady = await invoke<boolean>("sync_unlock", { baseUrl: blackboardBase(), password });
+  } catch (err) {
+    deviceSyncReady = false;
+    showDeviceSync(t().deviceSyncFailed, String(err));
+    return;
+  }
+  if (deviceSyncReady) void syncDevices();
+  else showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
+}
+
+function stopDeviceSync(): void {
+  deviceSyncReady = false;
+  deviceSyncStatus.hidden = true;
+  config.sync = null;
+}
+
+function scheduleDeviceSync(): void {
+  if (!deviceSyncReady) return;
+  if (deviceSyncTimer !== null) window.clearTimeout(deviceSyncTimer);
+  deviceSyncTimer = window.setTimeout(() => {
+    deviceSyncTimer = null;
+    void syncDevices();
+  }, 1500);
+}
+
+/** Sends this device's changes and takes in the other devices'. */
+async function syncDevices(): Promise<void> {
+  if (!deviceSyncReady) return;
+  if (deviceSyncRunning) {
+    deviceSyncAgain = true;
+    return;
+  }
+  deviceSyncRunning = true;
+  try {
+    // Someone else may save in between: then read again, merge again (3 tries).
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const local = captureLocal(config.sync?.doc ?? emptyDoc(), localSyncable());
+      const pulled = await invoke<SyncPulled | null>("sync_pull");
+      const remote = pulled ? parseDoc(pulled.data) : null;
+      const merged = remote ? mergeDocs(local, remote) : local;
+      let version = pulled?.version ?? 0;
+      if (!remote || pulled?.rekey || JSON.stringify(merged) !== JSON.stringify(remote)) {
+        try {
+          version = await invoke<number>("sync_push", {
+            data: JSON.stringify(merged),
+            baseVersion: version,
+            rekey: pulled?.rekey ?? false,
+          });
+        } catch (err) {
+          if (String(err) === "CONFLICT") continue;
+          throw err;
+        }
+      }
+      const before = JSON.stringify(localSyncable());
+      const known: Record<string, string | null> = localSyncable().professors;
+      applyLocalSyncable(docToLocal(merged, known));
+      config.sync = { doc: merged, version };
+      applyingSync = true;
+      try {
+        await saveConfig();
+      } finally {
+        applyingSync = false;
+      }
+      if (JSON.stringify(localSyncable()) !== before) {
+        rebuildEvents();
+        renderAll();
+        void updateReminders();
+      }
+      showDeviceSync(t().deviceSynced, t().deviceSyncedDetail);
+      break;
+    }
+  } catch (err) {
+    const code = String(err);
+    if (code === "NO_KEY") {
+      deviceSyncReady = false;
+      showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
+    } else if (code === "WRONG_KEY") {
+      showDeviceSync(t().deviceSyncOff, t().deviceSyncWrongKey);
+    } else {
+      showDeviceSync(t().deviceSyncFailed, code);
+    }
+  } finally {
+    deviceSyncRunning = false;
+    if (deviceSyncAgain) {
+      deviceSyncAgain = false;
+      scheduleDeviceSync();
+    }
+  }
+}
+
+window.setInterval(() => {
+  if (document.visibilityState === "visible") void syncDevices();
+}, DEVICE_SYNC_EVERY_SECONDS * 1000);
+window.addEventListener("focus", () => void syncDevices());
 
 // --- Helpers -----------------------------------------------------------------
 
@@ -402,6 +571,7 @@ function enterApp(): void {
   renderAll();
   void matchCourses();
   void syncCalendar();
+  void startDeviceSync();
 }
 
 function startAutoSync(): void {
@@ -481,6 +651,8 @@ async function signIn(automatic = false): Promise<void> {
       }
     }
     loginPassword.value = "";
+    // Used once after signing in to make the sync key (saved logins are read in Rust).
+    pendingSyncPassword = oneTimeLogin?.password ?? null;
 
     // Phones: the app signs in itself, no Blackboard window.
     if (isPhone) {
@@ -540,6 +712,8 @@ async function signIn(automatic = false): Promise<void> {
 async function signOut(): Promise<void> {
   try {
     await invoke("blackboard_sign_out");
+    stopDeviceSync();
+    await saveConfig();
     showGate(t().signedOut);
   } catch (err) {
     syncStatus.textContent = `${err}`;

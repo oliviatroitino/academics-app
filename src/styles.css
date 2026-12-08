@@ -1170,3 +1170,10 @@ html.phone .assignment .edit-button {
     flex: 1 1 100%;
   }
 }
+
+/* "Synced" next to Sign out; details on hover. */
+.device-sync-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: default;
+}
