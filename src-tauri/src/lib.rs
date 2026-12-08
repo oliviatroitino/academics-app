@@ -662,6 +662,7 @@ async fn blackboard_open_course(
         window
             .navigate(url)
             .map_err(|e| format!("couldn't open Blackboard: {e}"))?;
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -1174,6 +1175,7 @@ struct TrayItems {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(mobile, allow(dead_code))] // no tray on phones
 pub struct TrayLabels {
     open: String,
     add: String,
@@ -1279,6 +1281,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -1314,13 +1317,13 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|_window, _event| {
             // Closing the main window hides it to the tray instead of quitting.
             #[cfg(desktop)]
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+                if _window.label() == "main" {
                     api.prevent_close();
-                    let _ = window.hide();
+                    let _ = _window.hide();
                 }
             }
         })
