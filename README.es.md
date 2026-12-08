@@ -6,9 +6,9 @@ Una app de escritorio que reúne tus entregas y asignaturas de Blackboard en
 un solo sitio, con recordatorios antes de cada fecha límite. Hecha para el
 Blackboard de la UCJC.
 
-Las entregas salen de tu calendario personal de Blackboard, y cada una se
-asocia a su asignatura a través de tu cuenta de Blackboard, junto con los
-profesores y los temas de la asignatura. Disponible en español e inglés.
+Las entregas salen directamente de tu calendario de Blackboard al iniciar
+sesión, cada una con su asignatura, profesores y temas. No hay nada que
+configurar aparte de iniciar sesión. Disponible en español e inglés.
 
 ## Instalación
 
@@ -66,10 +66,6 @@ Para desinstalar, arrastra Academics de Aplicaciones a la Papelera.
    ventana de Blackboard, la app rellena por ti la página de acceso de la
    UCJC y la ventana se cierra sola cuando has entrado. A partir de entonces,
    la app inicia sesión sola.
-3. **Enlace del calendario:** la app te pide una vez el enlace de tu
-   calendario personal de Blackboard. Consulta
-   [Cómo obtener el enlace del calendario](#cómo-obtener-el-enlace-del-calendario)
-   más abajo, pégalo y pulsa **Guardar**.
 
 Tus entregas y asignaturas aparecen enseguida. Al cerrar la ventana, la app
 sigue funcionando en la bandeja del sistema (Windows: abajo a la derecha,
@@ -77,21 +73,9 @@ quizá detrás de la flecha **^**; Mac: la barra de menús), así que los
 recordatorios siguen llegando. Pulsa el icono de la bandeja para **Abrir**,
 **Añadir rápido…**, **Sincronizar**, **Abrir al iniciar sesión** y **Salir**.
 
-## Cómo obtener el enlace del calendario
-
-1. Entra en Blackboard y abre **Calendario**.
-2. Pulsa **Ajustes del calendario**.
-3. Pulsa el menú **···** arriba a la derecha y luego **Compartir calendario**.
-4. Copia el enlace que te da.
-5. Pégalo en el recuadro "Enlace del calendario" que muestra la app la
-   primera vez y pulsa **Guardar**. Para cambiarlo más adelante, pulsa
-   **Enlace del calendario** arriba a la derecha.
-
-Ese enlace funciona como una contraseña: quien lo tenga puede leer tu
-calendario. Solo se guarda en un archivo de ajustes en tu ordenador
-(`%APPDATA%\com.olivia.academicsapp` en Windows,
-`~/Library/Application Support/com.olivia.academicsapp` en Mac), y solo se
-envía al propio Blackboard.
+Las versiones anteriores pedían el enlace de tu calendario de Blackboard.
+Ya no hace falta; si guardaste uno, solo se usa mientras no tienes la sesión
+iniciada, para que los recordatorios sigan llegando.
 
 ## Qué hace
 
@@ -131,15 +115,22 @@ envía al propio Blackboard.
   funcionando, así que la sincronización y los recordatorios continúan.
 - Selector **English / Español** arriba a la derecha.
 
-## Cómo se asocian las entregas a las asignaturas
+## De dónde salen las entregas
 
-El calendario no dice a qué asignatura pertenece cada entrega. Pero el `UID`
-de cada evento contiene el identificador de la tarea en el libro de
-calificaciones de Blackboard (`…GradableItem-_1524007_1`). Tras iniciar
-sesión, la app lee tu lista de asignaturas y las tareas de cada una desde la
-API REST de Blackboard (`/learn/api/public/v1/…`), con las cookies de la
-ventana de acceso, y compara los identificadores. La ventana de Blackboard
-no tiene acceso a las funciones internas de la app.
+Tras iniciar sesión, la app lee los elementos de tu calendario desde la API
+REST de Blackboard (`/learn/api/public/v1/calendars/items`), con las cookies
+de la ventana de acceso, desde hace 60 días hasta dentro de 240. Cada entrega
+es una tarea del libro de calificaciones y dice a qué asignatura pertenece,
+así que no hace falta asociarlas. Tu lista de asignaturas, los profesores y
+los temas salen de la misma API. La ventana de Blackboard no tiene acceso a
+las funciones internas de la app.
+
+Un enlace del calendario antiguo (el `.ics`) solo es una reserva mientras no
+tienes la sesión iniciada. Ese calendario no dice la asignatura, pero el `UID`
+de cada evento contiene el identificador de la tarea
+(`…GradableItem-_1524007_1`), que la app compara con las tareas de cada
+asignatura. Los identificadores son los mismos en ambos casos, así que las
+marcas de Hecho se conservan.
 
 Una asignatura cuenta como de este curso cuando su código de Blackboard
 empieza por el año académico actual (p. ej. `2026-27_…`, de septiembre a
@@ -241,12 +232,12 @@ unos 200 minutos por versión.
 src/                  Interfaz (TypeScript, sin framework)
   main.ts             Pantalla de acceso, sincronización, entregas, asignaturas, avisos
   i18n.ts             Todo el texto visible, en inglés y español
-  ics-parser.ts       Lector de .ics hecho a mano (saca el id de la tarea del UID)
+  ics-parser.ts       Lector de .ics hecho a mano para el enlace antiguo (reserva)
   styles.css
 index.html
 
 src-tauri/            Parte en Rust
-  src/lib.rs          Archivo de ajustes, descarga del calendario, ventana de acceso,
+  src/lib.rs          Archivo de ajustes, entregas, ventana de acceso,
                       inicio de sesión guardado, API REST, bandeja, abrir al iniciar
   Cargo.toml
   tauri.conf.json     Configuración de la app (nombre, ventana, identificador)

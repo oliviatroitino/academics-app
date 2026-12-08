@@ -5,9 +5,9 @@
 A desktop app that puts your Blackboard deadlines and courses in one place,
 with reminders before things are due. Made for UCJC's Blackboard.
 
-Deadlines come from your personal Blackboard calendar; each one is matched to
-its course through your Blackboard account, with the course's professors and
-topics. Available in English and Spanish.
+Deadlines come straight from your Blackboard calendar once you're signed in,
+each with its course, professors and topics. Nothing to set up besides
+signing in. Available in English and Spanish.
 
 ## Install
 
@@ -60,29 +60,15 @@ Applications to the Bin.
    computer** ticked, and press **Sign in**. A Blackboard window opens, the app
    fills in the UCJC login page for you, and the window closes once you're in.
    From then on, the app signs in by itself.
-3. **Calendar link:** the app asks for your personal Blackboard calendar link
-   once. See [Getting your Blackboard calendar link](#getting-your-blackboard-calendar-link)
-   below, paste it in and press **Save**.
 
 Your deadlines and courses appear straight away. Closing the window keeps the
 app running in the system tray (Windows: bottom right, maybe behind the **^**
 arrow; Mac: the menu bar), so reminders keep coming. Click the tray icon for
 **Open**, **Quick add…**, **Sync now**, **Start at login** and **Quit**.
 
-## Getting your Blackboard calendar link
-
-1. Log into Blackboard and open **Calendario**.
-2. Click **Ajustes del calendario**.
-3. Click the **···** menu in the top right, then **Compartir calendario**.
-4. Copy the link it gives you.
-5. Paste it into the "Calendar link" box the app shows the first time, and
-   press **Save**. To change it later, click **Calendar link** at the top right.
-
-That link is effectively a password: anyone who has it can read your
-calendar. It's stored only in a settings file on your computer
-(`%APPDATA%\com.olivia.academicsapp` on Windows,
-`~/Library/Application Support/com.olivia.academicsapp` on Mac), and only
-ever sent to Blackboard itself.
+Older versions asked for your Blackboard calendar link. It's no longer
+needed; if you saved one, it's only used while you're signed out, so
+reminders keep working.
 
 ## What it does
 
@@ -119,14 +105,20 @@ ever sent to Blackboard itself.
   reminders continue.
 - **English / Español** switch at the top right.
 
-## How course matching works
+## Where deadlines come from
 
-The calendar feed doesn't name the course of a deadline. Each event's `UID`
-does contain its Blackboard gradebook item id
-(`…GradableItem-_1524007_1`). After you sign in, the app reads your course
-list and each course's gradebook items from Blackboard's REST API
-(`/learn/api/public/v1/…`), using the sign-in window's cookies, and matches
-the ids. The Blackboard window gets no access to the app's own commands.
+After you sign in, the app reads your calendar items from Blackboard's REST
+API (`/learn/api/public/v1/calendars/items`), using the sign-in window's
+cookies, from 60 days ago to 240 days ahead. Each deadline is a gradebook
+item and names its course, so no matching is needed. Your course list,
+professors and topics come from the same API. The Blackboard window gets no
+access to the app's own commands.
+
+An old calendar link (the `.ics` feed) is only a backup while signed out.
+That feed doesn't name the course, but each event's `UID` holds the gradebook
+item id (`…GradableItem-_1524007_1`), which the app matches against each
+course's gradebook items. The ids are the same either way, so Done marks
+carry over.
 
 A course counts as current when its Blackboard code starts with this
 academic year (e.g. `2026-27_…`, September to August).
@@ -221,12 +213,12 @@ release.
 src/                  Frontend (TypeScript, no framework)
   main.ts             Sign-in screen, syncing, dashboard, courses, reminders
   i18n.ts             All visible text, in English and Spanish
-  ics-parser.ts       Hand-written .ics parser (reads the gradebook id from UID)
+  ics-parser.ts       Hand-written .ics parser for the old calendar link (backup)
   styles.css
 index.html
 
 src-tauri/            Rust backend
-  src/lib.rs          Settings file, feed fetching, Blackboard sign-in window,
+  src/lib.rs          Settings file, deadlines, Blackboard sign-in window,
                       saved login and auto-fill, REST API calls, tray, start at login
   Cargo.toml
   tauri.conf.json     App config (name, window, bundle identifier)
