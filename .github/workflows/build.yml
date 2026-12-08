@@ -34,13 +34,17 @@ jobs:
       - id: create
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The id comes straight from GitHub's answer: looking a draft up by
+        # its tag afterwards can come back empty, and the builds then skip
+        # the upload (this happened for v0.7.0).
         run: |
-          gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" \
-            --draft --verify-tag \
-            --title "Academics ${{ github.ref_name }}" \
-            --notes "Installers for ${{ github.ref_name }}: Windows (setup .exe or .msi) and Mac (.dmg). See README for how to install."
-          id=$(gh api "repos/${{ github.repository }}/releases" \
-            --jq '.[] | select(.tag_name == "${{ github.ref_name }}") | .id' | head -1)
+          id=$(gh api --method POST "repos/${{ github.repository }}/releases" \
+            -f tag_name="${{ github.ref_name }}" \
+            -f name="Academics ${{ github.ref_name }}" \
+            -f body="Installers for ${{ github.ref_name }}: Windows (setup .exe or .msi) and Mac (.dmg). See README for how to install." \
+            -F draft=true \
+            --jq .id)
+          test -n "$id" || { echo "No release id from GitHub"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
