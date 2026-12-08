@@ -10,26 +10,53 @@ Las entregas salen de tu calendario personal de Blackboard, y cada una se
 asocia a su asignatura a través de tu cuenta de Blackboard, junto con los
 profesores y los temas de la asignatura. Disponible en español e inglés.
 
-## Instalación (Windows)
+## Instalación
 
 1. **Consigue acceso.** Este repositorio es privado: pide a quien lo administra
    que te invite y acepta la invitación desde el correo que te envía GitHub.
-2. **Descarga.** Abre la página de [**Releases**](../../releases) del
-   repositorio y, en la versión más reciente, descarga
-   **`Academics_X.Y.Z_x64-setup.exe`** (X.Y.Z es el número de versión).
-3. **Instala.** Abre el archivo descargado. Windows SmartScreen dirá que ha
+2. **Descarga** desde la página de [**Releases**](../../releases) del
+   repositorio, en la versión más reciente (X.Y.Z es el número de versión):
+   - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
+   - Mac (Apple Silicon o Intel): **`Academics_X.Y.Z_universal.dmg`**
+
+Luego sigue los pasos de tu ordenador.
+
+### Windows
+
+1. **Instala.** Abre el archivo descargado. Windows SmartScreen dirá que ha
    "protegido tu PC", porque la app no está firmada con un certificado de
    pago: pulsa **Más información** y luego **Ejecutar de todas formas**, y
    sigue el instalador.
-4. **Abre Academics** desde el menú Inicio.
+2. **Abre Academics** desde el menú Inicio.
 
 Para actualizar, descarga y ejecuta el instalador de la versión nueva de la
 misma forma; se conservan tus ajustes y el inicio de sesión guardado. Para
 desinstalar: **Configuración → Aplicaciones → Aplicaciones instaladas →
 Academics → Desinstalar**.
 
-Todavía no hay descarga para Mac; consulta
-[Entorno de desarrollo](#entorno-de-desarrollo-macos) para compilarla tú.
+### Mac
+
+1. **Instala.** Abre el `.dmg` descargado y arrastra **Academics** a
+   **Aplicaciones**.
+2. **Ábrela la primera vez.** La app no está notarizada por Apple (hace falta
+   una cuenta de desarrollador de pago), así que macOS bloquea el primer
+   arranque:
+   - Abre **Academics** desde Aplicaciones. macOS dice que no puede
+     verificarla: pulsa **Hecho** (o **OK**).
+   - Abre **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el
+     mensaje sobre Academics y pulsa **Abrir igualmente**; confirma con la
+     contraseña del Mac.
+   - En macOS 14 o anterior, en su lugar haz clic derecho en la app →
+     **Abrir** → **Abrir**.
+
+   Después se abre con normalidad. La primera vez que use tu inicio de sesión
+   guardado, macOS pide la contraseña de tu Mac para leer el Llavero: elige
+   **Permitir siempre**.
+
+Para actualizar, descarga el `.dmg` nuevo, cierra Academics y vuelve a
+arrastrarla a Aplicaciones (sustituir); puede que haya que repetir el paso
+del primer arranque. Se conservan los ajustes y el inicio de sesión guardado.
+Para desinstalar, arrastra Academics de Aplicaciones a la Papelera.
 
 ## Primer uso
 
@@ -169,21 +196,26 @@ Al actualizar, sustituye la copia de Aplicaciones (ciérrala antes). Activa
 instalada, no desde la versión de desarrollo: esta solo funciona mientras
 `npm run tauri dev` está en marcha.
 
-## Versiones para Windows y publicaciones
+## Instaladores y publicaciones
 
-Los instaladores de Windows los compila GitHub Actions
-(`.github/workflows/windows-build.yml`), así que no hace falta un PC con
-Windows para crearlos:
+Los instaladores de Windows y Mac los compila GitHub Actions
+(`.github/workflows/build.yml`), así que no hace falta un PC con Windows:
 
-- **Al publicar una versión:** subir una etiqueta como `v0.4.0` los compila y
-  los adjunta a un **borrador** de GitHub Release. Los borradores solo los ven
+- **Al publicar una versión:** subir una etiqueta como `v0.7.0` los compila y
+  los adjunta a un único **borrador** de GitHub Release. Los borradores solo los ven
   quienes pueden editar el repositorio: pulsa **Publish release** en la
   página de Releases para que tus amigos invitados puedan descargarla.
-- **En cualquier momento:** pestaña **Actions** del repositorio → **Windows
-  build** → **Run workflow**. Los instaladores aparecen como descarga en esa
-  ejecución.
+- **En cualquier momento:** pestaña **Actions** del repositorio → **Build
+  installers** → **Run workflow**. Los instaladores aparecen como descargas
+  en esa ejecución.
 
-Se generan dos instaladores: un `.exe` de instalación (recomendado) y un `.msi`.
+Windows tiene un `.exe` de instalación (recomendado) y un `.msi`; Mac tiene
+un `.dmg` con una sola app para Apple Silicon e Intel. La app de Mac lleva
+firma ad hoc (`signingIdentity: "-"` en `tauri.conf.json`), sin notarizar.
+
+En este repositorio privado, los minutos de compilación de Mac cuentan diez
+veces y los de Windows dos, de los 2.000 minutos gratis al mes de GitHub:
+unos 200 minutos por versión.
 
 ## Versiones y ramas
 
@@ -215,7 +247,7 @@ src-tauri/            Parte en Rust
   capabilities/       Qué puede hacer la ventana principal
   icons/              Icono de la app en todos los tamaños y el de la barra de menús
 
-.github/workflows/    Compilación para Windows en GitHub Actions
+.github/workflows/    Instaladores de Windows y Mac en GitHub Actions
 PLAN.md               Hoja de ruta y progreso
 README.md             Este README en inglés
 ```
