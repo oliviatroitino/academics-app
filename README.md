@@ -9,24 +9,49 @@ Deadlines come from your personal Blackboard calendar; each one is matched to
 its course through your Blackboard account, with the course's professors and
 topics. Available in English and Spanish.
 
-## Install (Windows)
+## Install
 
 1. **Get access.** This repository is private: ask its owner to invite you,
    then accept the invitation from the email GitHub sends you.
-2. **Download.** Open the repository's
-   [**Releases**](../../releases) page and, under the newest version, download
-   **`Academics_X.Y.Z_x64-setup.exe`** (X.Y.Z is the version number).
-3. **Install.** Open the downloaded file. Windows SmartScreen will say it
+2. **Download** from the repository's [**Releases**](../../releases) page,
+   under the newest version (X.Y.Z is the version number):
+   - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
+   - Mac (Apple Silicon or Intel): **`Academics_X.Y.Z_universal.dmg`**
+
+Then follow the steps for your computer.
+
+### Windows
+
+1. **Install.** Open the downloaded file. Windows SmartScreen will say it
    "protected your PC", because the app isn't signed with a paid certificate:
    click **More info**, then **Run anyway**, and follow the installer.
-4. **Open Academics** from the Start menu.
+2. **Open Academics** from the Start menu.
 
 To update, download and run the newer setup file the same way; your settings
 and saved login are kept. To uninstall: **Settings → Apps → Installed apps →
 Academics → Uninstall**.
 
-There is no download for Mac yet; see [Development setup](#development-setup-macos)
-to build it yourself.
+### Mac
+
+1. **Install.** Open the downloaded `.dmg` and drag **Academics** into
+   **Applications**.
+2. **Open it the first time.** The app isn't notarised by Apple (that needs a
+   paid developer account), so macOS blocks the first launch:
+   - Open **Academics** from Applications. macOS says it can't verify the
+     app: click **Done** (or **OK**).
+   - Open **System Settings → Privacy & Security**, scroll down to the message
+     about Academics and click **Open Anyway**, then confirm with your Mac
+     password.
+   - On macOS 14 or older, instead right-click the app → **Open** → **Open**.
+
+   After that it opens normally. When it first uses your saved login, macOS
+   asks for your Mac login password to read the Keychain: choose
+   **Always Allow**.
+
+To update, download the newer `.dmg`, quit Academics, and drag it into
+Applications again (replace); the first-launch step may be needed again.
+Settings and saved login are kept. To uninstall, drag Academics from
+Applications to the Bin.
 
 ## First run
 
@@ -154,20 +179,25 @@ Replace the old copy in Applications when updating (quit it first). Turn on
 **Start at login** from the installed app's menu bar icon, not from the dev
 version: the dev version only works while `npm run tauri dev` is running.
 
-## Windows builds and releases
+## Installers and releases
 
-Windows installers are built by GitHub Actions
-(`.github/workflows/windows-build.yml`), so no Windows PC is needed to make
-them:
+Windows and Mac installers are built by GitHub Actions
+(`.github/workflows/build.yml`), so no Windows PC is needed:
 
-- **On a release:** pushing a tag like `v0.4.0` builds them and attaches
-  them to a **draft** GitHub Release. Drafts are only visible to people who
+- **On a release:** pushing a tag like `v0.7.0` builds them and attaches
+  them to one **draft** GitHub Release. Drafts are only visible to people who
   can edit the repository: press **Publish release** on the Releases page so
   invited friends can download it.
-- **Any time:** the repo's **Actions** tab → **Windows build** → **Run
-  workflow**. The installers appear as a download under that run.
+- **Any time:** the repo's **Actions** tab → **Build installers** → **Run
+  workflow**. The installers appear as downloads under that run.
 
-Two installers are made: a setup `.exe` (recommended) and an `.msi`.
+Windows gets a setup `.exe` (recommended) and an `.msi`; Mac gets a `.dmg`
+with one app for Apple Silicon and Intel. The Mac app is ad-hoc signed
+(`signingIdentity: "-"` in `tauri.conf.json`), not notarised.
+
+On this private repository, Mac build minutes count ten times and Windows
+twice against GitHub's 2,000 free minutes a month: about 200 minutes per
+release.
 
 ## Versions and branches
 
@@ -198,7 +228,7 @@ src-tauri/            Rust backend
   capabilities/       What the main window is allowed to do
   icons/              App icon in every size, plus the Mac menu-bar icon
 
-.github/workflows/    Windows build on GitHub Actions
+.github/workflows/    Windows and Mac installers on GitHub Actions
 PLAN.md               Roadmap and progress
 README.es.md          This README in Spanish
 ```

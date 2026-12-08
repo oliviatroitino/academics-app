@@ -75,7 +75,7 @@ two pieces reworked.
 
 ### Windows (a few hours)
 
-- [x] GitHub Actions builds the Windows installers (`.github/workflows/windows-build.yml`):
+- [x] GitHub Actions builds the Windows installers (`.github/workflows/build.yml`):
       on version tags into a draft GitHub Release, or on demand as a download
 - [ ] Install on a Windows PC (the `.exe` setup or the `.msi`)
 - [ ] Test sign-in window, cookie reading, notifications and the system tray icon
@@ -94,6 +94,14 @@ two pieces reworked.
 - [ ] Android: install Android Studio, run `npm run tauri android init`, test on a phone
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
+
+## Mac download (done, Dec 2026)
+
+- [x] The GitHub Actions build (`build.yml`, was `windows-build.yml`) also makes a
+      universal Mac `.dmg`; both platforms go into one draft release per tag
+- [x] Ad-hoc signed (`signingIdentity: "-"`), not notarised: first launch needs
+      Privacy & Security → Open Anyway (steps in the README)
+- [ ] Install the `.dmg` from a release and check the first-launch steps
 
 ## Calendar views (done, Dec 2026)
 
@@ -136,5 +144,3 @@ two pieces reworked.
       `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the
       login page's host from the first manual sign-in, or derive it from the
       Blackboard address the user enters; test against other universities' pages.
-- [ ] **Mac download.** Releases only have Windows installers; add a macOS job to
-      the GitHub Actions build (unsigned, so it needs right-click → Open the first time).
