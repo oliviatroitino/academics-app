@@ -69,6 +69,9 @@ ever sent to Blackboard itself.
 - **Upcoming deadlines**, grouped into Overdue (last 7 days), Today,
   Tomorrow, Next 7 days and Later. **Done** moves an item into a collapsed
   "Past deadlines" section, where **Undo** brings it back.
+- **List / Week / Month** switch on "Upcoming": the month and week views
+  show deadlines as course-coloured chips; click a day to see its deadlines
+  and mark them Done.
 - **Courses** from Blackboard, each with its own colour, its professors and a
   **Topics** list. Only this academic year's courses are shown; the rest are
   under "Show past courses". The **⋯** menu on a course moves it between the

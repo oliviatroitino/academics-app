@@ -65,7 +65,10 @@ interface AppConfig {
   /** "en" or "es"; null means follow the computer's language. */
   language: Language | null;
   updates: UpdatesState;
+  upcoming_view: UpcomingView | null;
 }
+
+type UpcomingView = "list" | "week" | "month";
 
 // What `blackboard_updates` returns, per course. A part is null when
 // Blackboard refused it.
@@ -161,6 +164,7 @@ let config: AppConfig = {
   notified_keys: [],
   language: null,
   updates: emptyUpdatesState(),
+  upcoming_view: null,
 };
 let events: CalendarEvent[] = [];
 /** Course id the dashboard is filtered to, or null for all courses. */
@@ -203,6 +207,11 @@ let updating = false;
 let updatesExpanded = false;
 /** Announcements whose text is open (kept across re-renders). */
 const openAnnouncements = new Set<string>();
+/** First day of the month or week (Monday) the calendar views show. */
+let calendarAnchor: Date | null = null;
+/** Day clicked in the week/month view; its deadlines are listed below. */
+let selectedDay: Date | null = null;
+
 /** Download progress or result per "Added" row. */
 const downloadStatus = new Map<string, string>();
 
@@ -239,6 +248,7 @@ const updatesList = document.querySelector<HTMLDivElement>("#updates-list")!;
 const updatesNew = document.querySelector<HTMLSpanElement>("#updates-new")!;
 const showAddedInput = document.querySelector<HTMLInputElement>("#show-added")!;
 const markReadButton = document.querySelector<HTMLButtonElement>("#mark-read-button")!;
+const viewButtons = document.querySelectorAll<HTMLButtonElement>(".view-switch button");
 
 // --- Persistence -----------------------------------------------------------
 
@@ -293,6 +303,7 @@ async function toggleDone(event: CalendarEvent): Promise<void> {
 }
 
 function renderAll(): void {
+  renderViewSwitch();
   renderAssignments();
   renderUpdates();
   renderCourses();
@@ -745,6 +756,11 @@ function renderAssignments(): void {
     assignmentsList.appendChild(banner);
   }
 
+  if (currentView() !== "list") {
+    renderCalendar(currentView() as "week" | "month");
+    return;
+  }
+
   // Main list: not done, and either upcoming or missed in the last OVERDUE_DAYS,
   // under Overdue / Today / Tomorrow / Next 7 days / Later headings.
   const cutoff = addDays(startOfToday(), -OVERDUE_DAYS);
@@ -783,6 +799,188 @@ function renderAssignments(): void {
     past.appendChild(summary);
     for (const event of doneEvents) past.appendChild(renderAssignmentRow(event, null));
     assignmentsList.appendChild(past);
+  }
+}
+
+// --- Week and month views ---------------------------------------------------
+//
+// The same deadlines as the list (course filter included, done ones faded),
+// laid out on a calendar. Weeks start on Monday. Clicking a day lists its
+// deadlines under the calendar, with their Done buttons.
+
+function currentView(): UpcomingView {
+  return config.upcoming_view ?? "list";
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+  );
+}
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** The Monday on or before `date`. */
+function startOfWeek(date: Date): Date {
+  const day = startOfDay(date);
+  return addDays(day, -((day.getDay() + 6) % 7));
+}
+
+/** Where the view starts for a given day: its month's 1st, or its week's Monday. */
+function anchorFor(view: "week" | "month", day: Date): Date {
+  return view === "month" ? new Date(day.getFullYear(), day.getMonth(), 1) : startOfWeek(day);
+}
+
+function eventsOn(day: Date): CalendarEvent[] {
+  return events
+    .filter((e) => matchesFilter(e) && sameDay(e.start, day))
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function calendarTitle(view: "week" | "month", anchor: Date): string {
+  if (view === "month") {
+    return capitalize(anchor.toLocaleDateString(locale(), { month: "long", year: "numeric" }));
+  }
+  const end = addDays(anchor, 6);
+  const short = (d: Date) => d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  return `${short(anchor)} – ${short(end)} ${end.getFullYear()}`;
+}
+
+function renderCalendarNav(view: "week" | "month", anchor: Date): HTMLDivElement {
+  const nav = document.createElement("div");
+  nav.className = "calendar-nav";
+  const button = (label: string, title: string, onClick: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "calendar-nav-button";
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const step = (direction: number) => () => {
+    calendarAnchor =
+      view === "month"
+        ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1)
+        : addDays(anchor, 7 * direction);
+    renderAssignments();
+  };
+  const title = document.createElement("span");
+  title.className = "calendar-title";
+  title.textContent = calendarTitle(view, anchor);
+  const today = button(t().todayButton, t().todayButton, () => {
+    selectedDay = startOfToday();
+    calendarAnchor = anchorFor(view, selectedDay);
+    renderAssignments();
+  });
+  today.classList.add("today-button");
+  nav.append(button("‹", t().previous, step(-1)), title, button("›", t().next, step(1)), today);
+  return nav;
+}
+
+/** A short coloured label for one deadline inside a day. */
+function renderChip(event: CalendarEvent, withTime: boolean): HTMLDivElement {
+  const chip = document.createElement("div");
+  chip.className = "chip";
+  const course = courseForEvent(event);
+  if (course) chip.style.setProperty("--course-color", courseColor(course));
+  if (isDone(event)) chip.classList.add("done");
+  else if (isOverdue(event)) chip.classList.add("overdue");
+  const time = withTime && !event.allDay ? `${formatTime(event.start)} ` : "";
+  chip.textContent = `${time}${event.summary}`;
+  chip.title = course ? `${event.summary} — ${course.name}` : event.summary;
+  return chip;
+}
+
+function renderDayCell(day: Date, view: "week" | "month", inMonth: boolean): HTMLDivElement {
+  const cell = document.createElement("div");
+  cell.className = "day";
+  if (!inMonth) cell.classList.add("outside");
+  if (sameDay(day, startOfToday())) cell.classList.add("is-today");
+  if (selectedDay && sameDay(day, selectedDay)) cell.classList.add("selected");
+
+  const number = document.createElement("div");
+  number.className = "day-number";
+  number.textContent =
+    view === "week"
+      ? capitalize(day.toLocaleDateString(locale(), { weekday: "short", day: "numeric" }))
+      : String(day.getDate());
+  cell.appendChild(number);
+
+  const dayEvents = eventsOn(day);
+  const max = view === "month" ? 3 : dayEvents.length;
+  for (const event of dayEvents.slice(0, max)) cell.appendChild(renderChip(event, view === "week"));
+  if (dayEvents.length > max) {
+    const more = document.createElement("div");
+    more.className = "more";
+    more.textContent = t().moreCount(dayEvents.length - max);
+    cell.appendChild(more);
+  }
+  cell.addEventListener("click", () => {
+    selectedDay = selectedDay && sameDay(selectedDay, day) ? null : day;
+    renderAssignments();
+  });
+  return cell;
+}
+
+function renderCalendar(view: "week" | "month"): void {
+  if (!calendarAnchor) calendarAnchor = anchorFor(view, selectedDay ?? startOfToday());
+  const anchor = calendarAnchor;
+  assignmentsList.appendChild(renderCalendarNav(view, anchor));
+
+  const grid = document.createElement("div");
+  grid.className = `calendar calendar-${view}`;
+  if (view === "month") {
+    // Weekday names, Monday first.
+    const monday = startOfWeek(anchor);
+    for (let i = 0; i < 7; i++) {
+      const name = document.createElement("div");
+      name.className = "weekday";
+      name.textContent = capitalize(
+        addDays(monday, i).toLocaleDateString(locale(), { weekday: "short" }),
+      );
+      grid.appendChild(name);
+    }
+    // Whole weeks from the one containing the 1st to the one containing the last day.
+    const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+    for (let day = monday; day <= last || day.getDay() !== 1; day = addDays(day, 1)) {
+      grid.appendChild(renderDayCell(day, view, day.getMonth() === anchor.getMonth()));
+    }
+  } else {
+    for (let i = 0; i < 7; i++) grid.appendChild(renderDayCell(addDays(anchor, i), view, true));
+  }
+  assignmentsList.appendChild(grid);
+
+  // The clicked day's deadlines, with Done buttons.
+  if (selectedDay) {
+    const heading = document.createElement("h3");
+    heading.className = "group-heading";
+    heading.textContent = capitalize(formatDay(selectedDay));
+    assignmentsList.appendChild(heading);
+    const dayEvents = eventsOn(selectedDay);
+    if (dayEvents.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "hint";
+      empty.textContent = t().nothingThisDay;
+      assignmentsList.appendChild(empty);
+    }
+    for (const event of dayEvents) {
+      const group = isDone(event) ? null : groupOf(event);
+      assignmentsList.appendChild(renderAssignmentRow(event, group));
+    }
+  }
+}
+
+function renderViewSwitch(): void {
+  for (const button of viewButtons) {
+    button.classList.toggle("active", button.dataset.view === currentView());
+    button.setAttribute("aria-pressed", String(button.dataset.view === currentView()));
   }
 }
 
@@ -1499,6 +1697,17 @@ signOutButton.addEventListener("click", () => {
 void listen("tray-sync", () => {
   void syncCalendar();
 });
+
+for (const button of viewButtons) {
+  button.addEventListener("click", async () => {
+    const view = button.dataset.view as UpcomingView;
+    if (view === currentView()) return;
+    config.upcoming_view = view;
+    if (view !== "list") calendarAnchor = anchorFor(view, selectedDay ?? startOfToday());
+    await saveConfig();
+    renderAll();
+  });
+}
 
 showAddedInput.addEventListener("change", async () => {
   config.updates.show_added = showAddedInput.checked;

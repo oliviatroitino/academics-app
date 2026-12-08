@@ -95,6 +95,13 @@ two pieces reworked.
 - [ ] iOS: run `npm run tauri ios init` (needs this Mac with Xcode). A free Apple account
       installs for 7 days at a time; a paid developer account ($99/year) avoids that.
 
+## Calendar views (done, Dec 2026)
+
+- [x] List / Week / Month switch in the Upcoming card, remembered
+- [x] Month: Monday-first grid, up to 3 course-coloured chips per day, "+N more"
+- [x] Week: 7 columns with time and title; a list of days on narrow windows
+- [x] Click a day to list its deadlines (with Done) under the calendar; ‹ › and Today
+
 ## Updates feed (done, Dec 2026)
 
 - [x] "Updates" card, like Blackboard's Activity tab: announcements and grades

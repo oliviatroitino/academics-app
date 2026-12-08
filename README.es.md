@@ -77,6 +77,9 @@ envía al propio Blackboard.
 - **Próximas entregas**, agrupadas en Atrasadas (últimos 7 días), Hoy,
   Mañana, Próximos 7 días y Más adelante. **Hecho** pasa una entrega a la
   sección plegada "Entregas pasadas", donde **Deshacer** la recupera.
+- Selector **Lista / Semana / Mes** en "Próximas entregas": las vistas de mes
+  y semana muestran las entregas con el color de su asignatura; pulsa un día
+  para ver sus entregas y marcarlas como hechas.
 - **Asignaturas** de Blackboard, cada una con su color, sus profesores y una
   lista de **Temas**. Solo se muestran las asignaturas de este curso; el resto
   está en "Ver asignaturas pasadas". El menú **⋯** de cada asignatura la mueve
