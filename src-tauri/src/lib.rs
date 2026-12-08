@@ -613,7 +613,9 @@ fn safe_file_name(name: &str) -> String {
 
 /// Downloads the files attached to one content item into
 /// Downloads/Academics/<course>/, then opens the file (one) or shows it in
-/// Finder / Explorer (several). Returns the saved paths; an empty list means
+/// Finder / Explorer (several). On phones: into the app's Documents folder,
+/// which the Files app shows (On My iPhone > Academics), then opens the file
+/// or folder there, where it can be previewed and shared. Returns the saved paths; an empty list means
 /// the item has no files (a link, a page…), so the frontend opens Blackboard.
 #[tauri::command]
 async fn blackboard_download(
@@ -645,11 +647,19 @@ async fn blackboard_download(
         Err(_) => Vec::new(), // not a file item
     };
 
+    #[cfg(desktop)]
     let folder = app
         .path()
         .download_dir()
         .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
         .join("Academics")
+        .join(safe_file_name(&course_name));
+    // Already shown as "Academics" in the Files app: no extra folder level.
+    #[cfg(mobile)]
+    let folder = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
         .join(safe_file_name(&course_name));
     fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
 
@@ -694,6 +704,19 @@ async fn blackboard_download(
         saved.push(path);
     }
 
+    #[cfg(mobile)]
+    if let Some(first) = saved.first() {
+        // The Files app's own link opens the file (one) or its folder (several).
+        let shown = if saved.len() == 1 { first.as_path() } else { folder.as_path() };
+        let link = Url::from_file_path(shown)
+            .map_err(|_| "saved, but couldn't show it".to_string())?
+            .as_str()
+            .replacen("file://", "shareddocuments://", 1);
+        app.opener()
+            .open_url(link, None::<&str>)
+            .map_err(|e| format!("saved, but couldn't show it: {e}"))?;
+    }
+    #[cfg(desktop)]
     match saved.as_slice() {
         [] => {}
         [one] => app
@@ -708,6 +731,7 @@ async fn blackboard_download(
     Ok(saved.iter().map(|p| p.to_string_lossy().into_owned()).collect())
 }
 
+#[cfg_attr(mobile, allow(dead_code))]
 const PAGE_LABEL: &str = "blackboard-page";
 
 /// Opens a course in a Blackboard window (signed in, sharing the app's
@@ -740,7 +764,81 @@ async fn blackboard_open_course(
         .unwrap_or(fallback),
         Err(_) => fallback,
     };
+    open_blackboard_page(&app, url)
+}
 
+/// Opens one content item: a web link at its own address (in the browser),
+/// anything else (a page, a test…) at its place in Blackboard. Falls back
+/// to the course when Blackboard doesn't say where the item is.
+#[tauri::command]
+async fn blackboard_open_content(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+    content_id: String,
+) -> Result<(), String> {
+    if !valid_id(&course_id) || !valid_id(&content_id) {
+        return Err("unexpected id".into());
+    }
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let item = get_json(
+        &reqwest::Client::new(),
+        &base,
+        &cookie,
+        &format!("/learn/api/public/v1/courses/{course_id}/contents/{content_id}?fields=contentHandler,links"),
+    )
+    .await
+    .unwrap_or_default();
+
+    // A web link: its own address, only http(s).
+    if item["contentHandler"]["id"].as_str() == Some("resource/x-bb-externallink") {
+        if let Some(link) = item["contentHandler"]["url"]
+            .as_str()
+            .and_then(|u| Url::parse(u).ok())
+            .filter(|u| u.scheme() == "https" || u.scheme() == "http")
+        {
+            use tauri_plugin_opener::OpenerExt;
+            #[cfg(mobile)]
+            let with = Some("inAppBrowser");
+            #[cfg(desktop)]
+            let with = None::<&str>;
+            return app
+                .opener()
+                .open_url(link.as_str(), with)
+                .map_err(|e| format!("couldn't open the link: {e}"));
+        }
+    }
+
+    // Anything else: Blackboard's own address for the item, on the same site.
+    let page = item["links"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|l| l["type"].as_str() == Some("HTML") || l["rel"].as_str() == Some("alternate"))
+        .and_then(|l| l["href"].as_str())
+        .and_then(|href| base.join(href).ok())
+        .filter(|u| u.scheme() == "https" && u.host_str() == base.host_str());
+    match page {
+        Some(url) => open_blackboard_page(&app, url),
+        None => blackboard_open_course(app, base_url, course_id).await,
+    }
+}
+
+/// Opens a Blackboard address in the Blackboard window (computers) or the
+/// in-app browser (phones).
+fn open_blackboard_page(app: &AppHandle, url: Url) -> Result<(), String> {
+    // Phones have one window: open Blackboard in the in-app browser instead
+    // (it has its own sign-in, the app's session can't be shared with it).
+    #[cfg(mobile)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        return app
+            .opener()
+            .open_url(url.as_str(), Some("inAppBrowser"))
+            .map_err(|e| format!("couldn't open Blackboard: {e}"));
+    }
+    #[cfg(desktop)]
     if let Some(window) = app.get_webview_window(PAGE_LABEL) {
         window
             .navigate(url)
@@ -751,12 +849,13 @@ async fn blackboard_open_course(
         let _ = window.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(&app, PAGE_LABEL, WebviewUrl::External(url))
+    #[cfg(desktop)]
+    return WebviewWindowBuilder::new(app, PAGE_LABEL, WebviewUrl::External(url))
         .title("Blackboard")
         .inner_size(1100.0, 800.0)
         .build()
         .map(|_| ())
-        .map_err(|e| format!("couldn't open Blackboard: {e}"))
+        .map_err(|e| format!("couldn't open Blackboard: {e}"));
 }
 
 /// What's new in one course. A part is `None` when Blackboard refused it, so
@@ -1535,6 +1634,7 @@ pub fn run() {
             blackboard_deadlines,
             blackboard_download,
             blackboard_open_course,
+            blackboard_open_content,
             blackboard_check_session,
             blackboard_sign_out,
             blackboard_open_sign_in,

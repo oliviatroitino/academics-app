@@ -1868,12 +1868,22 @@ async function download(item: FeedItem): Promise<void> {
       contentId: item.contentId,
     });
     if (saved.length === 0) {
-      await invoke("blackboard_open_course", { baseUrl: blackboardBase(), courseId: course.id });
+      await invoke("blackboard_open_content", {
+        baseUrl: blackboardBase(),
+        courseId: course.id,
+        contentId: item.contentId,
+      });
       downloadStatus.set(item.id, t().openedInBlackboard);
     } else {
       downloadStatus.set(
         item.id,
-        saved.length === 1 ? t().savedTo(course.name) : t().savedFiles(saved.length, course.name),
+        isPhone
+          ? saved.length === 1
+            ? t().savedToPhone(course.name)
+            : t().savedFilesPhone(saved.length, course.name)
+          : saved.length === 1
+            ? t().savedTo(course.name)
+            : t().savedFiles(saved.length, course.name),
       );
     }
   } catch (err) {
