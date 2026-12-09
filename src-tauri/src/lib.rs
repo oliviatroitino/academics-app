@@ -50,6 +50,9 @@ pub struct Course {
     /// Index of the course's colour in the app's palette (see main.ts).
     #[serde(default)]
     pub color: Option<u32>,
+    /// Your own short name for the course (Settings → Courses), or None.
+    #[serde(default)]
+    pub nickname: Option<String>,
 }
 
 /// Everything the app persists between launches, stored as one JSON file.

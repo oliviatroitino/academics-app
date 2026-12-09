@@ -74,6 +74,7 @@
                 <button id="sync-button" class="link-button" type="button" data-i18n="syncNow"></button>
               </div>
             </div>
+            <button id="hidden-deadlines-hint" class="link-button hidden-deadlines-hint" type="button" hidden></button>
             <div id="assignments-list" class="assignments-list">
               <p class="hint" data-i18n="noCalendarYet"></p>
             </div>
@@ -124,6 +125,7 @@
           <nav class="settings-nav" role="tablist">
             <button type="button" role="tab" data-section="general" data-i18n="settingsGeneral"></button>
             <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard"></button>
+            <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses"></button>
           </nav>
           <div class="settings-panels">
             <section class="card settings-panel" data-panel="general" role="tabpanel">
@@ -199,6 +201,11 @@
                 </form>
                 <p id="settings-status" class="hint"></p>
               </div>
+            </section>
+
+            <section class="card settings-panel" data-panel="courses" role="tabpanel" hidden>
+              <p class="hint" data-i18n="coursesSettingsHint"></p>
+              <div id="settings-courses-list" class="settings-courses-list"></div>
             </section>
           </div>
         </div>

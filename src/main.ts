@@ -49,6 +49,8 @@ interface Course {
   instructors: string[];
   /** Index into COURSE_COLORS, given once and kept so colours never shuffle. */
   color: number | null;
+  /** Your own short name for it (Settings → Courses), or null for Blackboard's. */
+  nickname: string | null;
 }
 
 /** As returned by the `blackboard_course_details` command. */
@@ -217,6 +219,8 @@ let config: AppConfig = {
 /** Deadlines from the Blackboard calendar feed. */
 let feedEvents: CalendarEvent[] = [];
 /** Everything shown: the feed plus your own items (see rebuildEvents). */
+/** Every deadline and own item; `events` leaves out courses you turned off. */
+let allEvents: CalendarEvent[] = [];
 let events: CalendarEvent[] = [];
 /** Course id the dashboard is filtered to, or null for all courses. */
 let selectedCourseId: string | null = null;
@@ -288,6 +292,8 @@ const changeLoginUsername = document.querySelector<HTMLInputElement>("#change-lo
 const changeLoginPassword = document.querySelector<HTMLInputElement>("#change-login-password")!;
 const changeLoginCancel = document.querySelector<HTMLButtonElement>("#change-login-cancel")!;
 const loginStatus = document.querySelector<HTMLParagraphElement>("#login-status")!;
+const settingsCoursesList = document.querySelector<HTMLDivElement>("#settings-courses-list")!;
+const hiddenDeadlinesHint = document.querySelector<HTMLButtonElement>("#hidden-deadlines-hint")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
 const appContent = document.querySelector<HTMLDivElement>("#app-content")!;
@@ -338,6 +344,7 @@ let editingItem: OwnItem | null = null;
 async function loadConfig(): Promise<void> {
   config = await invoke<AppConfig>("load_config");
   config.own_items ??= [];
+  for (const course of config.courses) course.nickname ??= null;
   rebuildEvents();
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
@@ -409,8 +416,18 @@ function localSyncable(): Syncable {
     professors,
     read_before: config.updates.read_before,
     read_ids: config.updates.read_ids,
-    prefs: { default_view: config.settings.default_view },
+    prefs: coursePrefs(),
   };
+}
+
+/** Synced settings: the default view, and each course's name and colour. */
+function coursePrefs(): Record<string, unknown> {
+  const prefs: Record<string, unknown> = { default_view: config.settings.default_view };
+  for (const course of config.courses) {
+    prefs[`course_name:${course.id}`] = course.nickname;
+    prefs[`course_color:${course.id}`] = course.color;
+  }
+  return prefs;
 }
 
 function applyLocalSyncable(synced: Syncable): void {
@@ -423,6 +440,12 @@ function applyLocalSyncable(synced: Syncable): void {
   }
   config.updates.read_before = synced.read_before;
   config.updates.read_ids = synced.read_ids;
+  for (const course of config.courses) {
+    const name = synced.prefs[`course_name:${course.id}`];
+    if (name === null || typeof name === "string") course.nickname = name;
+    const color = synced.prefs[`course_color:${course.id}`];
+    if (typeof color === "number") course.color = color;
+  }
   const view = synced.prefs.default_view;
   if (view === "last" || view === "list" || view === "week" || view === "month") {
     config.settings.default_view = view;
@@ -578,7 +601,131 @@ function fillSettings(): void {
   settingsForgetLogin.hidden = savedUsername === null;
   settingsChangeLogin.textContent = savedUsername ? t().changeLogin : t().addLogin;
   closeChangeLogin();
+  renderSettingsCourses();
 }
+
+// Settings → Courses: one row per course, with its colour, your own name for
+// it and an on/off switch (off: its deadlines, news and reminders are hidden,
+// and it moves to hidden courses). Shown courses first.
+
+/** Course whose colour choices are open, if any. */
+let paletteOpenFor: string | null = null;
+
+function renderSettingsCourses(): void {
+  settingsCoursesList.innerHTML = "";
+  if (config.courses.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = t().loadingCourses;
+    settingsCoursesList.appendChild(empty);
+    return;
+  }
+  const byName = (a: Course, b: Course) => displayName(a).localeCompare(displayName(b));
+  const groups: [string, Course[]][] = [
+    [t().coursesOnGroup, config.courses.filter(isShown).sort(byName)],
+    [t().coursesOffGroup, config.courses.filter((c) => !isShown(c)).sort(byName)],
+  ];
+  for (const [title, courses] of groups) {
+    if (courses.length === 0) continue;
+    const heading = document.createElement("h3");
+    heading.className = "settings-group";
+    heading.textContent = title;
+    settingsCoursesList.appendChild(heading);
+    for (const course of courses) settingsCoursesList.appendChild(renderCourseSetting(course));
+  }
+}
+
+function renderCourseSetting(course: Course): HTMLDivElement {
+  const row = document.createElement("div");
+  row.className = "course-setting";
+  if (!isShown(course)) row.classList.add("off");
+  row.style.setProperty("--course-color", courseColor(course));
+
+  const colorButton = document.createElement("button");
+  colorButton.type = "button";
+  colorButton.className = "color-dot";
+  colorButton.title = t().courseColor;
+  colorButton.setAttribute("aria-label", t().courseColorFor(displayName(course)));
+  colorButton.setAttribute("aria-expanded", String(paletteOpenFor === course.id));
+  colorButton.addEventListener("click", () => {
+    paletteOpenFor = paletteOpenFor === course.id ? null : course.id;
+    renderSettingsCourses();
+  });
+
+  // The name shown, ready to edit (add a note, cut a word…): saved on Enter or
+  // leaving the field. Emptying it, or typing Blackboard's name, goes back to
+  // Blackboard's.
+  const main = document.createElement("div");
+  main.className = "course-setting-main";
+  const rename = document.createElement("input");
+  rename.type = "text";
+  rename.className = "course-rename";
+  rename.value = displayName(course);
+  rename.placeholder = course.name;
+  rename.setAttribute("aria-label", t().renameCourse(course.name));
+  rename.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") rename.blur();
+  });
+  rename.addEventListener("change", async () => {
+    const typed = rename.value.trim().replace(/\s+/g, " ");
+    course.nickname = typed === "" || typed === course.name ? null : typed;
+    await saveConfig();
+    renderAll();
+    renderSettingsCourses();
+  });
+  main.appendChild(rename);
+  if (course.nickname) {
+    const original = document.createElement("span");
+    original.className = "hint course-original";
+    original.textContent = t().onBlackboardAs(course.name);
+    main.appendChild(original);
+  }
+
+  const toggle = document.createElement("label");
+  toggle.className = "switch";
+  toggle.title = t().courseOnOff;
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = isShown(course);
+  checkbox.setAttribute("aria-label", t().showCourseNamed(displayName(course)));
+  checkbox.addEventListener("change", async () => {
+    await setShown(course, checkbox.checked);
+    renderSettingsCourses();
+  });
+  const slider = document.createElement("span");
+  slider.className = "slider";
+  toggle.append(checkbox, slider);
+
+  row.append(colorButton, main, toggle);
+
+  if (paletteOpenFor === course.id) {
+    const palette = document.createElement("div");
+    palette.className = "color-palette";
+    COURSE_COLORS.forEach((color, index) => {
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "swatch";
+      swatch.style.setProperty("--swatch", color);
+      swatch.setAttribute("aria-label", t().colorNumber(index + 1));
+      if ((course.color ?? 0) % COURSE_COLORS.length === index) swatch.classList.add("chosen");
+      swatch.addEventListener("click", async () => {
+        course.color = index;
+        paletteOpenFor = null;
+        await saveConfig();
+        renderAll();
+        renderSettingsCourses();
+      });
+      palette.appendChild(swatch);
+    });
+    row.appendChild(palette);
+  }
+  return row;
+}
+
+hiddenDeadlinesHint.addEventListener("click", () => {
+  openSettings();
+  showSettingsSection("courses");
+});
 
 function closeChangeLogin(): void {
   changeLoginForm.hidden = true;
@@ -755,6 +902,10 @@ async function toggleDone(event: CalendarEvent): Promise<void> {
 }
 
 function renderAll(): void {
+  const hidden = hiddenUpcomingCount();
+  hiddenDeadlinesHint.hidden = hidden === 0;
+  hiddenDeadlinesHint.textContent = hidden > 0 ? t().hiddenDeadlines(hidden) : "";
+  if (!settingsPage.hidden) renderSettingsCourses();
   renderViewSwitch();
   renderAssignments();
   renderUpdates();
@@ -999,6 +1150,7 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       topics: old?.topics ?? [],
       instructors: old?.instructors ?? [],
       color: old?.color ?? null,
+      nickname: old?.nickname ?? null,
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
@@ -1049,6 +1201,7 @@ async function matchCourses(): Promise<void> {
     });
     applyBlackboardCourses(fetched);
     assignCourseColors();
+    rebuildEvents(); // which deadlines are in a course that's off may have changed
     await saveConfig();
     renderAll();
     void loadCourseDetails(config.courses.filter(isShown));
@@ -1287,7 +1440,7 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
     const dot = document.createElement("span");
     dot.className = "course-dot";
     const prof = professorFor(course);
-    courseLine.append(dot, prof ? `${course.name} · ${prof}` : course.name);
+    courseLine.append(dot, prof ? `${displayName(course)} · ${prof}` : displayName(course));
     left.appendChild(courseLine);
   }
 
@@ -1347,7 +1500,7 @@ function renderAssignments(): void {
     const label = document.createElement("span");
     const dot = document.createElement("span");
     dot.className = "course-dot";
-    label.append(dot, t().showingOnly(selected.name));
+    label.append(dot, t().showingOnly(displayName(selected)));
     const clear = document.createElement("button");
     clear.type = "button";
     clear.className = "link-button";
@@ -1500,7 +1653,7 @@ function renderChip(event: CalendarEvent, withTime: boolean): HTMLDivElement {
   const exam = event.exam ? `${t().examBadge}: ` : "";
   chip.textContent = `${time}${exam}${event.summary}`;
   if (event.exam) chip.classList.add("exam");
-  chip.title = course ? `${event.summary} — ${course.name}` : event.summary;
+  chip.title = course ? `${event.summary} — ${displayName(course)}` : event.summary;
   return chip;
 }
 
@@ -1618,9 +1771,28 @@ function ownItemToEvent(item: OwnItem): CalendarEvent {
 }
 
 function rebuildEvents(): void {
-  events = [...feedEvents, ...config.own_items.map(ownItemToEvent)].sort(
+  allEvents = [...feedEvents, ...config.own_items.map(ownItemToEvent)].sort(
     (a, b) => a.start.getTime() - b.start.getTime(),
   );
+  // Courses you turned off (or past ones): their deadlines aren't shown or reminded.
+  events = allEvents.filter((e) => {
+    const course = courseForEvent(e);
+    return !course || isShown(course);
+  });
+}
+
+/** Deadlines still ahead (not Done) in courses you turned off. */
+function hiddenUpcomingCount(): number {
+  const now = new Date();
+  return allEvents.filter((e) => {
+    const course = courseForEvent(e);
+    return course && !isShown(course) && !isDone(e) && e.start >= now;
+  }).length;
+}
+
+/** The name to show: your own for it, else Blackboard's. */
+function displayName(course: Course): string {
+  return course.nickname?.trim() || course.name;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -1675,10 +1847,10 @@ function fillCourseOptions(current: string | null): void {
   itemCourse.appendChild(none);
   // Current courses, plus the item's own course if it has since become past.
   const courses = config.courses.filter((c) => isShown(c) || c.id === current);
-  for (const course of courses.sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const course of courses.sort((a, b) => displayName(a).localeCompare(displayName(b)))) {
     const option = document.createElement("option");
     option.value = course.id;
-    option.textContent = course.name;
+    option.textContent = displayName(course);
     itemCourse.appendChild(option);
   }
   itemCourse.value = current ?? "";
@@ -1802,7 +1974,7 @@ function isCurrentCourse(course: Course): boolean {
   const year = currentAcademicYear();
   const match = course.code?.match(/^(\d{4})-(\d{2})/);
   if (match) return `${match[1]}-${match[2]}` === year.label;
-  return events.some((e) => courseForEvent(e)?.id === course.id && e.start >= year.start);
+  return allEvents.some((e) => courseForEvent(e)?.id === course.id && e.start >= year.start);
 }
 
 /** Whether a course goes in the main list: your manual choice (⋯ menu)
@@ -1822,8 +1994,10 @@ async function setShown(course: Course, shown: boolean): Promise<void> {
     (shown ? config.shown_course_ids : config.hidden_course_ids).push(course.id);
   }
   if (!shown && selectedCourseId === course.id) selectedCourseId = null;
+  rebuildEvents();
   await saveConfig();
   renderAll();
+  void updateReminders();
   if (shown) void loadCourseDetails([course]);
 }
 
@@ -1842,7 +2016,7 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
   button.className = "course-menu-button";
   button.textContent = "⋯";
   button.title = t().more;
-  button.setAttribute("aria-label", t().moreFor(course.name));
+  button.setAttribute("aria-label", t().moreFor(displayName(course)));
   button.addEventListener("click", (e) => {
     e.stopPropagation(); // don't also filter by this course
     const wasOpen = wrapper.querySelector(".course-menu") !== null;
@@ -1923,7 +2097,7 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   header.className = "course-header";
   const name = document.createElement("div");
   name.className = "name";
-  name.textContent = course.name;
+  name.textContent = displayName(course);
   const count = document.createElement("div");
   count.className = "count";
   const n = upcomingCount(course);
@@ -2094,7 +2268,10 @@ function announcementsToNotify(fetched: CourseUpdates[]): Announcement[] {
 async function notifyUpdates(announcements: Announcement[], grades: GradeChange[]): Promise<void> {
   if (announcements.length === 0 && grades.length === 0) return;
   if (!(await ensureNotificationPermission())) return;
-  const courseName = (id: string) => config.courses.find((c) => c.id === id)?.name ?? "";
+  const courseName = (id: string) => {
+    const course = config.courses.find((c) => c.id === id);
+    return course ? displayName(course) : "";
+  };
   if (announcements.length > 0) {
     const courseOf = (a: Announcement) =>
       fetchedUpdates.find((c) => c.announcements?.some((x) => x.id === a.id))?.course_id ?? "";
@@ -2264,7 +2441,7 @@ function renderUpdateRow(item: FeedItem): HTMLDivElement {
     courseLine.className = "course";
     const dot = document.createElement("span");
     dot.className = "course-dot";
-    courseLine.append(dot, item.course.name);
+    courseLine.append(dot, displayName(item.course));
     row.appendChild(courseLine);
   }
 
@@ -2323,11 +2500,11 @@ async function download(item: FeedItem): Promise<void> {
         item.id,
         isPhone
           ? saved.length === 1
-            ? t().savedToPhone(course.name)
-            : t().savedFilesPhone(saved.length, course.name)
+            ? t().savedToPhone(displayName(course))
+            : t().savedFilesPhone(saved.length, displayName(course))
           : saved.length === 1
-            ? t().savedTo(course.name)
-            : t().savedFiles(saved.length, course.name),
+            ? t().savedTo(displayName(course))
+            : t().savedFiles(saved.length, displayName(course)),
       );
     }
   } catch (err) {
@@ -2511,7 +2688,7 @@ async function sendReminders(): Promise<void> {
   );
 
   // Forget reminders for deadlines no longer in the calendar, so the list stays small.
-  const uids = new Set(events.map((e) => e.uid));
+  const uids = new Set(allEvents.map((e) => e.uid));
   const kept = config.notified_keys.filter((key) => uids.has(key.split("|")[0]));
   const pruned = kept.length !== config.notified_keys.length;
   config.notified_keys = kept;
