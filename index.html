@@ -127,6 +127,7 @@
             <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard"></button>
             <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses"></button>
             <button type="button" role="tab" data-section="reminders" data-i18n="settingsReminders"></button>
+            <button type="button" role="tab" data-section="sync" data-i18n="settingsSync"></button>
           </nav>
           <div class="settings-panels">
             <section class="card settings-panel" data-panel="general" role="tabpanel">
@@ -251,6 +252,29 @@
               </label>
               <p id="reminder-status" class="hint"></p>
               <datalist id="half-hours"></datalist>
+            </section>
+
+            <section class="card settings-panel" data-panel="sync" role="tabpanel" hidden>
+              <div class="setting">
+                <div class="setting-row">
+                  <span class="setting-label" data-i18n="syncThisDevice"></span>
+                  <label class="switch"><input id="sync-enabled" type="checkbox" /><span class="slider"></span></label>
+                </div>
+                <p id="sync-settings-status" class="sync-settings-status"></p>
+                <p id="sync-settings-detail" class="hint"></p>
+                <div class="row">
+                  <button id="sync-now-button" type="button" data-i18n="syncDevicesNow"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="syncWhatLabel"></span>
+                <span class="hint" data-i18n="syncWhat"></span>
+                <span class="hint" data-i18n="syncNotWhat"></span>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="syncPrivacyLabel"></span>
+                <span class="hint" data-i18n="syncPrivacy"></span>
+              </div>
             </section>
           </div>
         </div>

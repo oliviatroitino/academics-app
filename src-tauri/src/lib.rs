@@ -598,11 +598,17 @@ pub struct Grade {
     pub display: String,
 }
 
+/// One content item of a course (folders included, for their dates). The
+/// frontend decides what counts as newly added (see `recordContents`).
 #[derive(Debug, Serialize)]
 pub struct NewContent {
     pub id: String,
     pub title: String,
     pub created: Option<String>,
+    /// Last change; a folder's changes when it's made visible.
+    pub modified: Option<String>,
+    pub parent_id: Option<String>,
+    pub folder: bool,
 }
 
 // --- Downloading course files -----------------------------------------------
@@ -626,7 +632,69 @@ fn safe_file_name(name: &str) -> String {
     }
 }
 
-/// Downloads the files attached to one content item into
+/// Files embedded in a content item's HTML body: links to the Blackboard file
+/// store (`bbcswebdav`) on the same site, named from their `data-bbfile`
+/// description (Ultra) or the link's address. Other links are ignored, so the
+/// session cookie only ever goes to the Blackboard site.
+fn embedded_files(body: &str, base: &Url) -> Vec<(String, Url)> {
+    fn attr(tag: &str, name: &str) -> Option<String> {
+        for quote in ['"', '\''] {
+            let start = format!("{name}={quote}");
+            if let Some(i) = tag.find(&start) {
+                let rest = &tag[i + start.len()..];
+                return rest.find(quote).map(|end| decode_entities(&rest[..end]));
+            }
+        }
+        None
+    }
+    fn decode_entities(text: &str) -> String {
+        text.replace("&quot;", "\"")
+            .replace("&#34;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+    }
+
+    let mut files: Vec<(String, Url)> = Vec::new();
+    let mut rest = body;
+    while let Some(i) = rest.find("<a ") {
+        let tag_end = rest[i..].find('>').map_or(rest.len(), |e| i + e);
+        let tag = &rest[i..tag_end];
+        rest = &rest[tag_end..];
+        let Some(href) = attr(tag, "href") else { continue };
+        // The API may leave Blackboard's placeholder for its own address.
+        let href = href.replace("@X@EmbeddedFile.requestUrlStub@X@", "/");
+        if !href.contains("bbcswebdav") {
+            continue;
+        }
+        let Ok(url) = base.join(&href) else { continue };
+        if url.host_str() != base.host_str() || url.scheme() != "https" {
+            continue;
+        }
+        let described = attr(tag, "data-bbfile")
+            .and_then(|json| serde_json::from_str::<Value>(&json).ok())
+            .and_then(|v| {
+                v["linkName"]
+                    .as_str()
+                    .or(v["alternativeText"].as_str())
+                    .map(str::to_string)
+            });
+        let from_url = url
+            .path_segments()
+            .and_then(|mut s| s.next_back().map(str::to_string))
+            .unwrap_or_else(|| "file".into());
+        let name = safe_file_name(&described.unwrap_or(from_url));
+        if !files.iter().any(|(_, u)| *u == url) {
+            files.push((name, url));
+        }
+    }
+    files
+}
+
+/// Downloads the files attached to one content item (or, failing that, the
+/// files embedded in its text) into
 /// Downloads/Academics/<course>/, then opens the file (one) or shows it in
 /// Finder / Explorer (several). On phones: into the app's Documents folder,
 /// which the Files app shows (On My iPhone > Academics), then opens the file
@@ -638,6 +706,8 @@ async fn blackboard_download(
     base_url: String,
     course_id: String,
     course_name: String,
+    // The Blackboard folders the item is in, outermost first.
+    subfolders: Vec<String>,
     content_id: String,
 ) -> Result<Vec<String>, String> {
     use tauri_plugin_opener::OpenerExt;
@@ -662,6 +732,27 @@ async fn blackboard_download(
         Err(_) => Vec::new(), // not a file item
     };
 
+    // What to fetch: the item's attachments, or else the files embedded in its
+    // text (Ultra pages keep files added in their editor as links in the body).
+    let mut files: Vec<(String, Url)> = Vec::new();
+    for attachment in &attachments {
+        let Some(id) = attachment["id"].as_str().filter(|id| valid_id(id)) else {
+            continue;
+        };
+        let name = safe_file_name(attachment["fileName"].as_str().unwrap_or("file"));
+        let url = base
+            .join(&format!("{item}/attachments/{id}/download"))
+            .map_err(|e| format!("bad API path: {e}"))?;
+        files.push((name, url));
+    }
+    if files.is_empty() {
+        match get_json(&client, &base, &cookie, &format!("{item}?fields=body")).await {
+            Ok(json) => files = embedded_files(json["body"].as_str().unwrap_or_default(), &base),
+            Err(e) if e == NOT_SIGNED_IN => return Err(e),
+            Err(_) => {}
+        }
+    }
+
     #[cfg(desktop)]
     let folder = app
         .path()
@@ -676,17 +767,19 @@ async fn blackboard_download(
         .document_dir()
         .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
         .join(safe_file_name(&course_name));
+    // Mirrors the course's folders (at most 6 deep; names made safe, so none
+    // can climb out with "..").
+    let mut folder = folder;
+    for name in subfolders.iter().take(6) {
+        let name = safe_file_name(name);
+        if !name.is_empty() && name != "file" {
+            folder = folder.join(name);
+        }
+    }
     fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
 
     let mut saved = Vec::new();
-    for attachment in &attachments {
-        let Some(id) = attachment["id"].as_str().filter(|id| valid_id(id)) else {
-            continue;
-        };
-        let name = safe_file_name(attachment["fileName"].as_str().unwrap_or("file"));
-        let url = base
-            .join(&format!("{item}/attachments/{id}/download"))
-            .map_err(|e| format!("bad API path: {e}"))?;
+    for (name, url) in files {
         // reqwest drops the Cookie header if Blackboard redirects to another site.
         let response = client
             .get(url)
@@ -1042,19 +1135,20 @@ async fn blackboard_updates(
             &client,
             &base,
             &cookie,
-            &format!("{api}/contents?recursive=true&fields=id,title,created,contentHandler.id"),
+            &format!("{api}/contents?recursive=true&fields=id,title,created,modified,parentId,contentHandler.id"),
         )
         .await?
         .map(|items| {
             items
                 .iter()
-                // Folders are left out: the files added inside them are listed.
-                .filter(|c| c["contentHandler"]["id"].as_str() != Some("resource/x-bb-folder"))
                 .filter_map(|c| {
                     Some(NewContent {
                         id: c["id"].as_str()?.to_string(),
                         title: c["title"].as_str()?.trim().to_string(),
                         created: c["created"].as_str().map(str::to_string),
+                        modified: c["modified"].as_str().map(str::to_string),
+                        parent_id: c["parentId"].as_str().map(str::to_string),
+                        folder: c["contentHandler"]["id"].as_str() == Some("resource/x-bb-folder"),
                     })
                 })
                 .collect()

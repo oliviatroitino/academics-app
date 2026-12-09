@@ -122,10 +122,12 @@ interface Settings {
   reminders: ReminderSettings;
   /** Null: this device's default (phones: on opening; computers: 30 min). Per device. */
   check_every: CheckEvery | null;
+  /** Sync between devices on this device. Per device. */
+  sync_enabled: boolean;
 }
 
 function defaultSettings(): Settings {
-  return { default_view: "last", check_every: null, reminders: defaultReminders() };
+  return { default_view: "last", check_every: null, sync_enabled: true, reminders: defaultReminders() };
 }
 
 /** An assignment or exam you added yourself. */
@@ -163,6 +165,10 @@ interface NewContent {
   id: string;
   title: string;
   created: string | null;
+  /** Last change; a folder's changes when it's made visible. */
+  modified: string | null;
+  parent_id: string | null;
+  folder: boolean;
 }
 
 interface CourseUpdates {
@@ -199,6 +205,10 @@ interface UpdatesState {
   read_ids: string[];
   /** The "Added" toggle: also show new course content. */
   show_added: boolean;
+  /** "<course id>|<content id>" → when it counts as added (see recordContents). */
+  content_seen: Record<string, string>;
+  /** Courses whose content was recorded at least once. */
+  content_courses: string[];
 }
 
 function emptyUpdatesState(): UpdatesState {
@@ -211,14 +221,22 @@ function emptyUpdatesState(): UpdatesState {
     read_before: null,
     read_ids: [],
     show_added: false,
+    content_seen: {},
+    content_courses: [],
   };
 }
 
 /** One row of the Updates list. */
 interface FeedItem {
   id: string;
-  /** For "added" items: the Blackboard content id, to download its files. */
+  /** For "added" items: the Blackboard content to open (if it has no files). */
   contentId: string | null;
+  /** For "added" items: where its files are (an Ultra page's files are on
+   *  its hidden body blocks, not on the page). */
+  fileIds: string[];
+  /** For "added" items: the Blackboard folders it's in, outermost first, to
+   *  save its files in matching subfolders. */
+  folders: string[];
   kind: "announcement" | "newGrade" | "gradeChanged" | "added";
   course: Course | undefined;
   title: string;
@@ -330,6 +348,10 @@ const remindSameDayOn = document.querySelector<HTMLInputElement>("#remind-same-d
 const remindSameDayTime = document.querySelector<HTMLInputElement>("#remind-same-day-time")!;
 const remindExamDays = document.querySelector<HTMLSelectElement>("#remind-exam-days")!;
 const reminderStatus = document.querySelector<HTMLParagraphElement>("#reminder-status")!;
+const syncEnabledInput = document.querySelector<HTMLInputElement>("#sync-enabled")!;
+const syncSettingsStatus = document.querySelector<HTMLParagraphElement>("#sync-settings-status")!;
+const syncSettingsDetail = document.querySelector<HTMLParagraphElement>("#sync-settings-detail")!;
+const syncNowButton = document.querySelector<HTMLButtonElement>("#sync-now-button")!;
 const hiddenDeadlinesHint = document.querySelector<HTMLButtonElement>("#hidden-deadlines-hint")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
@@ -436,7 +458,13 @@ interface SyncPulled {
   rekey: boolean;
 }
 
+/** The latest sync status, also shown in Settings → Sync. */
+let deviceSyncNote: { text: string; detail: string } | null = null;
+let lastDeviceSync: Date | null = null;
+
 function showDeviceSync(text: string, detail: string): void {
+  deviceSyncNote = { text, detail };
+  renderSyncSettings();
   deviceSyncStatus.hidden = false;
   deviceSyncStatus.textContent = text;
   deviceSyncStatus.title = detail;
@@ -498,6 +526,10 @@ function applyLocalSyncable(synced: Syncable): void {
 async function startDeviceSync(): Promise<void> {
   const password = pendingSyncPassword;
   pendingSyncPassword = null;
+  if (!config.settings.sync_enabled) {
+    renderSyncSettings();
+    return;
+  }
   try {
     deviceSyncReady = await invoke<boolean>("sync_unlock", { baseUrl: blackboardBase(), password });
   } catch (err) {
@@ -509,11 +541,16 @@ async function startDeviceSync(): Promise<void> {
   else showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
 }
 
-function stopDeviceSync(): void {
+/** `forget`: also drop the last synced document (signing out, another site).
+ *  Turning sync off keeps it, so turning it back on only sends what changed
+ *  here meanwhile instead of overriding the other devices' newer changes. */
+function stopDeviceSync(forget = true): void {
   deviceSyncReady = false;
   deviceSyncStatus.hidden = true;
   toggleSyncDetail(false);
-  config.sync = null;
+  deviceSyncNote = null;
+  if (forget) config.sync = null;
+  renderSyncSettings();
 }
 
 function scheduleDeviceSync(): void {
@@ -577,6 +614,7 @@ async function syncDevices(): Promise<void> {
         renderAll();
         void updateReminders();
       }
+      lastDeviceSync = new Date();
       showDeviceSync(t().deviceSynced, t().deviceSyncedDetail);
       break;
     }
@@ -654,7 +692,54 @@ function fillSettings(): void {
   closeChangeLogin();
   renderSettingsCourses();
   fillReminderSettings();
+  renderSyncSettings();
 }
+
+// Settings → Sync: on/off for this device, the latest status, Sync now.
+
+function renderSyncSettings(): void {
+  const on = config.settings.sync_enabled;
+  syncEnabledInput.checked = on;
+  syncEnabledInput.setAttribute("aria-label", t().syncThisDevice);
+  syncNowButton.disabled = !on || !deviceSyncReady || deviceSyncRunning;
+  let status: string;
+  let detail = "";
+  if (!on) {
+    status = t().syncOffHere;
+  } else if (appContent.hidden) {
+    status = t().syncSignInFirst;
+  } else if (deviceSyncRunning) {
+    status = t().deviceSyncing;
+  } else if (deviceSyncNote && deviceSyncNote.text !== t().deviceSynced) {
+    status = deviceSyncNote.text;
+    detail = deviceSyncNote.detail;
+  } else if (lastDeviceSync) {
+    status = t().syncedAt(formatTime(lastDeviceSync));
+  } else {
+    status = t().deviceSyncing;
+  }
+  syncSettingsStatus.textContent = status;
+  syncSettingsDetail.textContent = detail;
+}
+
+syncEnabledInput.addEventListener("change", async () => {
+  config.settings.sync_enabled = syncEnabledInput.checked;
+  if (syncEnabledInput.checked) {
+    await saveConfig();
+    if (!appContent.hidden) await startDeviceSync();
+  } else {
+    stopDeviceSync(false);
+    await saveConfig();
+  }
+  renderSyncSettings();
+});
+
+syncNowButton.addEventListener("click", async () => {
+  syncNowButton.disabled = true;
+  syncSettingsStatus.textContent = t().deviceSyncing;
+  await syncDevices();
+  renderSyncSettings();
+});
 
 // Settings → Reminders: each reminder on/off with its time, typed (with the
 // half hours suggested), plus an earlier one for exams. The day-before one can
@@ -2400,6 +2485,49 @@ function daysAgo(days: number): Date {
 }
 
 /** Records new and changed grades; returns the changes found this time. */
+/** When each content item counts as added. Its creation date isn't enough:
+ *  content copied from an earlier year keeps its old date and appears when the
+ *  professor makes its folder visible. So:
+ *  - the first time a course is read: the later of the item's creation date
+ *    and the last change of the folders it's in (a folder changes when it's
+ *    made visible);
+ *  - after that, an item not seen before counts from now, whatever its dates.
+ *  Items no longer there are forgotten. */
+function recordContents(fetched: CourseUpdates[], now: string): void {
+  const state = config.updates;
+  // Courses read this time start afresh; others (refused this time, or
+  // hidden) keep what was known, so they don't flood Updates when back.
+  const readNow = new Set(fetched.filter((c) => c.contents).map((c) => c.course_id));
+  const seen: Record<string, string> = {};
+  for (const [key, at] of Object.entries(state.content_seen)) {
+    if (!readNow.has(key.slice(0, key.indexOf("|")))) seen[key] = at;
+  }
+  for (const course of fetched) {
+    if (!course.contents) continue;
+    const firstTime = !state.content_courses.includes(course.course_id);
+    const byId = new Map(course.contents.map((c) => [c.id, c]));
+    for (const c of course.contents) {
+      const key = `${course.course_id}|${c.id}`;
+      const known = state.content_seen[key];
+      if (known && !firstTime) {
+        seen[key] = known;
+      } else if (!firstTime) {
+        seen[key] = now;
+      } else {
+        // The later of its creation and its folders' last change.
+        let latest = c.created ?? "";
+        for (let parent = byId.get(c.parent_id ?? ""), hops = 0; parent && hops < 20; hops++) {
+          if (parent.modified && parent.modified > latest) latest = parent.modified;
+          parent = byId.get(parent.parent_id ?? "");
+        }
+        if (latest) seen[key] = latest;
+      }
+    }
+    if (firstTime) state.content_courses.push(course.course_id);
+  }
+  state.content_seen = seen;
+}
+
 function recordGrades(fetched: CourseUpdates[], now: string): GradeChange[] {
   const state = config.updates;
   const changes: GradeChange[] = [];
@@ -2494,6 +2622,7 @@ async function syncUpdates(): Promise<void> {
       state.read_before = now;
     }
     const grades = recordGrades(fetched, now);
+    recordContents(fetched, now);
     const announcements = announcementsToNotify(fetched);
     const ids = new Set(feedItems(false).map((item) => item.id));
     state.read_ids = state.read_ids.filter((id) => ids.has(id));
@@ -2527,6 +2656,8 @@ function feedItems(filtered = true): FeedItem[] {
       items.push({
         id: `announcement|${a.id}`,
         contentId: null,
+        fileIds: [],
+        folders: [],
         kind: "announcement",
         course,
         title: a.title,
@@ -2535,16 +2666,39 @@ function feedItems(filtered = true): FeedItem[] {
       });
     }
     if (config.updates.show_added || !filtered) {
-      for (const c of fetched.contents ?? []) {
-        if (!c.created) continue;
+      // Folders aren't listed: the files added inside them are. An Ultra
+      // page's hidden body blocks ("ultraDocumentBody") count as the page:
+      // one entry, titled like the page, latest date of its parts.
+      const contents = fetched.contents ?? [];
+      const byId = new Map(contents.map((c) => [c.id, c]));
+      const entries = new Map<string, { target: NewContent; when: string; fileIds: string[] }>();
+      for (const c of contents) {
+        const when = config.updates.content_seen[`${fetched.course_id}|${c.id}`] ?? c.created;
+        if (c.folder || !when) continue;
+        const parent = c.title === "ultraDocumentBody" ? byId.get(c.parent_id ?? "") : undefined;
+        const target = parent ?? c;
+        if (target.title === "ultraDocumentBody") continue; // a stray block without its page
+        const entry = entries.get(target.id) ?? { target, when, fileIds: [] };
+        if (when > entry.when) entry.when = when;
+        entry.fileIds.push(c.id);
+        entries.set(target.id, entry);
+      }
+      for (const { target, when, fileIds } of entries.values()) {
+        const folders: string[] = [];
+        for (let p = byId.get(target.parent_id ?? ""), hops = 0; p && hops < 20; hops++) {
+          if (p.title !== "ultraDocumentBody") folders.unshift(p.title);
+          p = byId.get(p.parent_id ?? "");
+        }
         items.push({
-          id: `added|${c.id}`,
-          contentId: c.id,
+          id: `added|${target.id}`,
+          contentId: target.id,
+          fileIds: fileIds.includes(target.id) ? fileIds : [target.id, ...fileIds],
+          folders,
           kind: "added",
           course,
-          title: c.title,
+          title: target.title,
           text: null,
-          date: new Date(c.created),
+          date: new Date(when),
         });
       }
     }
@@ -2554,6 +2708,8 @@ function feedItems(filtered = true): FeedItem[] {
     items.push({
       id: change.id,
       contentId: null,
+      fileIds: [],
+      folders: [],
       kind: change.old === null ? "newGrade" : "gradeChanged",
       course: courseById(change.course_id),
       title:
@@ -2666,12 +2822,19 @@ async function download(item: FeedItem): Promise<void> {
   downloadStatus.set(item.id, t().downloading);
   renderUpdates();
   try {
-    const saved = await invoke<string[]>("blackboard_download", {
-      baseUrl: blackboardBase(),
-      courseId: course.id,
-      courseName: course.name,
-      contentId: item.contentId,
-    });
+    const saved: string[] = [];
+    for (const contentId of item.fileIds.length > 0 ? item.fileIds : [item.contentId]) {
+      saved.push(
+        ...(await invoke<string[]>("blackboard_download", {
+          baseUrl: blackboardBase(),
+          courseId: course.id,
+          // Your short name for the course, if you gave it one.
+          courseName: displayName(course),
+          subfolders: item.folders,
+          contentId,
+        })),
+      );
+    }
     if (saved.length === 0) {
       await invoke("blackboard_open_content", {
         baseUrl: blackboardBase(),
