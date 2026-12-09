@@ -839,6 +839,13 @@ document.addEventListener("visibilitychange", () => {
 
 function openSettings(): void {
   fillSettings();
+  // From the sign-in screen: only this device's own settings and About.
+  const locked = appContent.hidden;
+  settingsPage.classList.toggle("settings-locked", locked);
+  if (locked) {
+    const active = document.querySelector<HTMLElement>(".settings-nav [data-section].active");
+    if (!active || active.hasAttribute("data-account")) showSettingsSection("general");
+  }
   settingsPage.hidden = false;
   document.body.classList.add("in-settings");
   settingsButton.setAttribute("aria-expanded", "true");
@@ -856,6 +863,8 @@ function closeSettings(): void {
 }
 
 function showSettingsSection(name: string): void {
+  const tab = document.querySelector(`.settings-nav [data-section="${name}"]`);
+  if (settingsPage.classList.contains("settings-locked") && tab?.hasAttribute("data-account")) name = "general";
   for (const tab of document.querySelectorAll<HTMLButtonElement>(".settings-nav [data-section]")) {
     const active = tab.dataset.section === name;
     tab.classList.toggle("active", active);

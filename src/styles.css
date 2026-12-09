@@ -1009,6 +1009,20 @@ button:hover {
   color: var(--muted);
 }
 
+/* Settings opened from the sign-in screen: nothing linked to an account. */
+.settings-locked [data-account] {
+  display: none !important;
+}
+
+.settings-locked-hint {
+  display: none;
+}
+
+.settings-locked .settings-locked-hint {
+  display: block;
+  margin: 0 0 1rem;
+}
+
 .calendar-only {
   margin-top: 1.25rem;
   padding-top: 0.75rem;

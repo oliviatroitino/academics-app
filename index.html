@@ -146,15 +146,18 @@
           <h2 data-i18n="settingsTitle"></h2>
           <button id="settings-close" class="link-button" type="button" data-i18n="settingsDone"></button>
         </div>
+        <!-- Opened from the sign-in screen: only this device's own settings
+             (language, appearance) and About; nothing of anyone's account. -->
+        <p class="hint settings-locked-hint" data-i18n="settingsLockedHint"></p>
         <div class="settings-layout">
           <nav class="settings-nav" role="tablist">
             <button type="button" role="tab" data-section="general" data-i18n="settingsGeneral"></button>
-            <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard"></button>
-            <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses"></button>
-            <button type="button" role="tab" data-section="reminders" data-i18n="settingsReminders"></button>
-            <button type="button" role="tab" data-section="sync" data-i18n="settingsSync"></button>
+            <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard" data-account></button>
+            <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses" data-account></button>
+            <button type="button" role="tab" data-section="reminders" data-i18n="settingsReminders" data-account></button>
+            <button type="button" role="tab" data-section="sync" data-i18n="settingsSync" data-account></button>
             <button type="button" role="tab" data-section="about" data-i18n="settingsAbout"></button>
-            <button type="button" role="tab" data-section="dev" data-i18n="settingsDev" id="dev-tab" hidden></button>
+            <button type="button" role="tab" data-section="dev" data-i18n="settingsDev" id="dev-tab" data-account hidden></button>
           </nav>
           <div class="settings-panels">
             <section class="card settings-panel" data-panel="general" role="tabpanel">
@@ -165,7 +168,7 @@
                   <option value="es">Español</option>
                 </select>
               </label>
-              <label class="setting">
+              <label class="setting" data-account>
                 <span class="setting-label" data-i18n="defaultViewLabel"></span>
                 <span class="hint" data-i18n="defaultViewHint"></span>
                 <select id="default-view-select">
@@ -193,7 +196,7 @@
                 </div>
               </div>
               <!-- Computers only: phones save into the app's own folder. -->
-              <div class="setting" id="download-folder-setting" hidden>
+              <div class="setting" id="download-folder-setting" data-account hidden>
                 <span class="setting-label" data-i18n="downloadFolderLabel"></span>
                 <span class="hint" data-i18n="downloadFolderHint"></span>
                 <code id="download-folder-path" class="folder-path"></code>
