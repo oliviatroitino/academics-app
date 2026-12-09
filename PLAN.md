@@ -202,8 +202,10 @@ Each section is its own branch and PR.
       could be used to guess weak passwords offline. Language and view stay
       per device. Android: needs a place for the key (no keyring there).
 
-- [ ] **Automatic sign-in for any university, not just UCJC.** The fill-in is
-      limited to `ucjc.blackboard.com` / `ucjc.edu` (`UNIVERSITY_DOMAIN` in
-      `lib.rs`), and the default Blackboard address is UCJC's. Idea: remember the
-      login page's host from the first manual sign-in, or derive it from the
-      Blackboard address the user enters; test against other universities' pages.
+- [x] **Sign-in for any university** (computers): the login page is learned
+      from your first sign-in there (Settings → Blackboard → Login page, with
+      Forget), two-step logins (email, then password) are filled, and new users
+      type their Blackboard address (no UCJC default).
+- [ ] **Phones at universities with their own login page:** needs a sign-in
+      screen inside the phone app (the phone signs in without a window now).
+      Until then they get a clear message.

@@ -169,7 +169,14 @@ const en = {
   autoSignInFailed:
     "Couldn't sign in automatically. Finish in the Blackboard window, or forget the saved login if your password changed.",
   signInChecking: "Checking your Blackboard sign-in…",
-  signInBadUrl: "That doesn't look like a web address, e.g. https://ucjc.blackboard.com",
+  signInBadUrl: "Type your university's Blackboard address, e.g. https://yourschool.blackboard.com",
+  loginPageLabel: "Login page",
+  loginPageHint:
+    "Where your university asks for your password. The app learns it when you sign in there yourself once, and only fills your saved login in there (and on Blackboard).",
+  loginPageNone: "Blackboard's own (nothing learned)",
+  loginPageForget: "Forget",
+  phoneOtherLoginPage:
+    "Your university signs in on its own page, which the phone app can't do yet. Use the app on a computer for now.",
   signInWaiting: "Sign in in the Blackboard window. It closes by itself once you're in.",
   signInWindowClosed: "The sign-in window was closed before signing in finished.",
   signInTimeout: "Stopped waiting after 10 minutes. Press Sign in to try again.",
@@ -474,7 +481,14 @@ const es: Strings = {
   autoSignInFailed:
     "No se pudo iniciar sesión automáticamente. Termina en la ventana de Blackboard, u olvida el inicio de sesión guardado si cambiaste la contraseña.",
   signInChecking: "Comprobando tu sesión de Blackboard…",
-  signInBadUrl: "Eso no parece una dirección web, p. ej. https://ucjc.blackboard.com",
+  signInBadUrl: "Escribe la dirección de Blackboard de tu universidad, p. ej. https://tuuniversidad.blackboard.com",
+  loginPageLabel: "Página de inicio de sesión",
+  loginPageHint:
+    "Donde tu universidad pide la contraseña. La app la aprende cuando entras ahí tú una vez, y solo rellena ahí tu inicio de sesión guardado (y en Blackboard).",
+  loginPageNone: "La de Blackboard (no ha aprendido ninguna)",
+  loginPageForget: "Olvidar",
+  phoneOtherLoginPage:
+    "Tu universidad inicia sesión en su propia página, y la app del teléfono aún no puede hacerlo. Por ahora, usa la app en un ordenador.",
   signInWaiting: "Inicia sesión en la ventana de Blackboard. Se cierra sola cuando hayas entrado.",
   signInWindowClosed: "La ventana de inicio de sesión se cerró antes de terminar.",
   signInTimeout: "Se dejó de esperar tras 10 minutos. Pulsa Iniciar sesión para volver a intentarlo.",
