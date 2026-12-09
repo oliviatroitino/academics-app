@@ -170,6 +170,9 @@ Each section is its own branch and PR.
       (`npm run build:mac`), so "Always Allow" survives updates
 - [ ] Courses: one row per course with on/off, rename and colour
 - [ ] Reminders: day-before and on-the-day times, on/off, extra rule for exams
+- [ ] **Compact List rows:** a toggle (or tap a row) to show each deadline on
+      one line: the title cut with "…" when too long, date and time on the
+      right; the course line appears only when a row is expanded
 - [ ] Sync between devices: status, last synced, Sync now, turn off here
 - [ ] Dev section, unlocked by tapping the version in About 7 times: test
       reminder, scheduled reminders, sync log, clear "notified" marks
