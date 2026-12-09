@@ -366,6 +366,64 @@ body.in-settings #sign-in-gate {
   box-shadow: 0 0 0 2px var(--swatch);
 }
 
+/* Settings → Reminders */
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.reminder-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+
+.reminder-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.reminder-choice input[type="radio"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.reminder-choice.unchosen {
+  opacity: 0.45;
+}
+
+.reminder-choice .time-input:disabled {
+  opacity: 1; /* the whole row is greyed already */
+}
+
+.reminder-when {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Just wide enough for "18:30" (text boxes otherwise stretch to fill the row). */
+input[type="text"].time-input {
+  flex: none;
+  width: 4.6rem;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.reminder-when :disabled {
+  opacity: 0.45;
+}
+
 /* On/off switch */
 .switch {
   position: relative;

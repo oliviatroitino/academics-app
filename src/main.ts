@@ -90,15 +90,42 @@ interface AppConfig {
 /** How often to check Blackboard for new deadlines and news. */
 type CheckEvery = "open" | "15" | "30" | "60" | "manual";
 
+/** When to remind you of deadlines. Times are "HH:MM"; null turns one off. Synced. */
+interface ReminderSettings {
+  /** "Due tomorrow", the day before: at a time, or "same": exactly 24 hours
+   *  before each deadline (18:00 for all-day ones). */
+  day_before: string | "same" | null;
+  /** "Due today", the morning of. */
+  same_day: string | null;
+  /** Exams only: an extra reminder this many days before (at the day-before time). */
+  exam_days: number | null;
+}
+
+function defaultReminders(): ReminderSettings {
+  return { day_before: "18:00", same_day: "07:30", exam_days: null };
+}
+
+/** A synced or saved value that really is a ReminderSettings. */
+function isReminderSettings(value: unknown): value is ReminderSettings {
+  const time = (v: unknown) => v === null || (typeof v === "string" && /^\d{2}:\d{2}$/.test(v));
+  const r = value as ReminderSettings;
+  return (
+    typeof value === "object" && value !== null && (time(r.day_before) || r.day_before === "same") &&
+    time(r.same_day) &&
+    (r.exam_days === null || (typeof r.exam_days === "number" && r.exam_days > 0))
+  );
+}
+
 interface Settings {
   /** The Upcoming view the app opens in; "last": the one you used last. Synced. */
   default_view: UpcomingView | "last";
+  reminders: ReminderSettings;
   /** Null: this device's default (phones: on opening; computers: 30 min). Per device. */
   check_every: CheckEvery | null;
 }
 
 function defaultSettings(): Settings {
-  return { default_view: "last", check_every: null };
+  return { default_view: "last", check_every: null, reminders: defaultReminders() };
 }
 
 /** An assignment or exam you added yourself. */
@@ -293,6 +320,16 @@ const changeLoginPassword = document.querySelector<HTMLInputElement>("#change-lo
 const changeLoginCancel = document.querySelector<HTMLButtonElement>("#change-login-cancel")!;
 const loginStatus = document.querySelector<HTMLParagraphElement>("#login-status")!;
 const settingsCoursesList = document.querySelector<HTMLDivElement>("#settings-courses-list")!;
+const remindDayBeforeOn = document.querySelector<HTMLInputElement>("#remind-day-before-on")!;
+const remindModeAt = document.querySelector<HTMLInputElement>("#remind-mode-at")!;
+const remindMode24h = document.querySelector<HTMLInputElement>("#remind-mode-24h")!;
+const remindAtChoice = document.querySelector<HTMLLabelElement>("#remind-at-choice")!;
+const remind24hChoice = document.querySelector<HTMLLabelElement>("#remind-24h-choice")!;
+const remindDayBeforeTime = document.querySelector<HTMLInputElement>("#remind-day-before-time")!;
+const remindSameDayOn = document.querySelector<HTMLInputElement>("#remind-same-day-on")!;
+const remindSameDayTime = document.querySelector<HTMLInputElement>("#remind-same-day-time")!;
+const remindExamDays = document.querySelector<HTMLSelectElement>("#remind-exam-days")!;
+const reminderStatus = document.querySelector<HTMLParagraphElement>("#reminder-status")!;
 const hiddenDeadlinesHint = document.querySelector<HTMLButtonElement>("#hidden-deadlines-hint")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
@@ -349,6 +386,7 @@ async function loadConfig(): Promise<void> {
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
   config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
+  if (!isReminderSettings(config.settings.reminders)) config.settings.reminders = defaultReminders();
   showAddedInput.checked = config.updates.show_added;
   icsUrlInput.value = config.ics_url ?? "";
   if (assignCourseColors()) await saveConfig();
@@ -422,7 +460,10 @@ function localSyncable(): Syncable {
 
 /** Synced settings: the default view, and each course's name and colour. */
 function coursePrefs(): Record<string, unknown> {
-  const prefs: Record<string, unknown> = { default_view: config.settings.default_view };
+  const prefs: Record<string, unknown> = {
+    default_view: config.settings.default_view,
+    reminders: config.settings.reminders,
+  };
   for (const course of config.courses) {
     prefs[`course_name:${course.id}`] = course.nickname;
     prefs[`course_color:${course.id}`] = course.color;
@@ -446,6 +487,7 @@ function applyLocalSyncable(synced: Syncable): void {
     const color = synced.prefs[`course_color:${course.id}`];
     if (typeof color === "number" && isColor(color)) course.color = color;
   }
+  if (isReminderSettings(synced.prefs.reminders)) config.settings.reminders = synced.prefs.reminders;
   const view = synced.prefs.default_view;
   if (view === "last" || view === "list" || view === "week" || view === "month") {
     config.settings.default_view = view;
@@ -511,10 +553,19 @@ async function syncDevices(): Promise<void> {
           throw err;
         }
       }
+      // Changes made here while this sync was talking to the server (a delete,
+      // a Done…) aren't in `merged`: keep them (stamped now, so they win), and
+      // send them on another round.
+      const meanwhile = captureLocal(local, localSyncable());
+      let result = merged;
+      if (JSON.stringify(meanwhile) !== JSON.stringify(local)) {
+        result = mergeDocs(merged, meanwhile);
+        deviceSyncAgain = true;
+      }
       const before = JSON.stringify(localSyncable());
       const known: Record<string, string | null> = localSyncable().professors;
-      applyLocalSyncable(docToLocal(merged, known));
-      config.sync = { doc: merged, version };
+      applyLocalSyncable(docToLocal(result, known));
+      config.sync = { doc: result, version };
       applyingSync = true;
       try {
         await saveConfig();
@@ -602,7 +653,101 @@ function fillSettings(): void {
   settingsChangeLogin.textContent = savedUsername ? t().changeLogin : t().addLogin;
   closeChangeLogin();
   renderSettingsCourses();
+  fillReminderSettings();
 }
+
+// Settings → Reminders: each reminder on/off with its time, typed (with the
+// half hours suggested), plus an earlier one for exams. The day-before one can
+// also come exactly 24 hours before each deadline. Saved and applied right away.
+
+/** The half hours from 05:00 to 23:30, suggested in the time boxes. */
+function fillHalfHours(): void {
+  const list = document.querySelector<HTMLDataListElement>("#half-hours")!;
+  if (list.options.length > 0) return;
+  for (let minutes = 5 * 60; minutes < 24 * 60; minutes += 30) {
+    list.appendChild(new Option(`${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`));
+  }
+}
+
+/** Last valid times typed, kept while a reminder is off so turning it back on restores them. */
+let lastDayBeforeTime = defaultReminders().day_before!;
+let lastSameDayTime = defaultReminders().same_day!;
+let lastDayBeforeMode: "at" | "same" = "at";
+
+function fillReminderSettings(): void {
+  fillHalfHours();
+  const r = config.settings.reminders;
+  if (r.day_before && r.day_before !== "same") lastDayBeforeTime = r.day_before;
+  if (r.day_before) lastDayBeforeMode = r.day_before === "same" ? "same" : "at";
+  if (r.same_day) lastSameDayTime = r.same_day;
+
+  const off = r.day_before === null;
+  const same = r.day_before === "same" || (off && lastDayBeforeMode === "same");
+  remindDayBeforeOn.checked = !off;
+  remindModeAt.checked = !same;
+  remindMode24h.checked = same;
+  remindModeAt.disabled = remindMode24h.disabled = off;
+  remindDayBeforeTime.value = lastDayBeforeTime;
+  remindDayBeforeTime.disabled = off || same;
+  // The choice not taken (or both, when the reminder is off) is greyed.
+  remindAtChoice.classList.toggle("unchosen", off || same);
+  remind24hChoice.classList.toggle("unchosen", off || !same);
+
+  remindSameDayOn.checked = r.same_day !== null;
+  remindSameDayTime.value = lastSameDayTime;
+  remindSameDayTime.disabled = r.same_day === null;
+
+  remindExamDays.value = r.exam_days === null ? "" : String(r.exam_days);
+  remindDayBeforeOn.setAttribute("aria-label", t().remindDayBefore);
+  remindSameDayOn.setAttribute("aria-label", t().remindSameDay);
+  remindDayBeforeTime.setAttribute("aria-label", t().remindDayBefore);
+  remindSameDayTime.setAttribute("aria-label", t().remindSameDay);
+}
+
+async function saveReminderSettings(): Promise<void> {
+  // A typed time: "9", "930", "9.30", "09:30" and "9:30h" all mean 09:30.
+  const dayBefore = parseTime(remindDayBeforeTime.value);
+  const sameDay = parseTime(remindSameDayTime.value);
+  reminderStatus.textContent = dayBefore && sameDay ? "" : t().reminderBadTime;
+  if (dayBefore) lastDayBeforeTime = dayBefore;
+  if (sameDay) lastSameDayTime = sameDay;
+
+  config.settings.reminders = {
+    day_before: !remindDayBeforeOn.checked
+      ? null
+      : remindMode24h.checked
+        ? "same"
+        : lastDayBeforeTime,
+    same_day: remindSameDayOn.checked ? lastSameDayTime : null,
+    exam_days: remindExamDays.value ? Number(remindExamDays.value) : null,
+  };
+  fillReminderSettings();
+  await saveConfig();
+  await updateReminders();
+}
+
+for (const control of [
+  remindDayBeforeOn,
+  remindModeAt,
+  remindMode24h,
+  remindDayBeforeTime,
+  remindSameDayOn,
+  remindSameDayTime,
+  remindExamDays,
+]) {
+  control.addEventListener("change", () => void saveReminderSettings());
+}
+for (const box of [remindDayBeforeTime, remindSameDayTime]) {
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") box.blur();
+  });
+}
+
+// Computers: reminders go out at their time while the app runs. Only once
+// deadlines have loaded: before that, sent marks would look stale and be dropped.
+window.setInterval(() => {
+  if (!isPhone && lastSynced) void sendReminders();
+}, 60 * 1000);
 
 // Settings → Courses: one row per course, with its colour, your own name for
 // it and an on/off switch (off: its deadlines, news and reminders are hidden,
@@ -2592,63 +2737,98 @@ async function updateReminders(): Promise<void> {
   else await sendReminders();
 }
 
-/** Times ([hour, minute]) of the "due tomorrow" (evening before) and
- *  "due today" (morning) reminders on phones. */
-const REMIND_TOMORROW_AT: [number, number] = [18, 0];
-const REMIND_TODAY_AT: [number, number] = [7, 30];
 /** iOS keeps at most 64 scheduled notifications per app. */
 const MAX_SCHEDULED = 60;
 
-/** Phones: replaces all scheduled reminders with fresh ones, one per day
- *  with deadlines: "due tomorrow" at 18:00 the evening before, and "due
- *  today" at 7:30 (only for deadlines still ahead at 7:30). Done items
- *  are left out. Runs after every sync, Done and edit. */
-async function scheduleReminders(): Promise<void> {
-  const now = new Date();
+/** One reminder: when, what it says, and which deadlines it's about. */
+interface PlannedReminder {
+  at: Date;
+  kind: "tomorrow" | "today" | `exam${number}`;
+  events: CalendarEvent[];
+  title: string;
+  body: string;
+}
+
+/** `date` at "HH:MM". */
+function atTime(date: Date, time: string): Date {
+  const [h, m] = time.split(":").map(Number);
+  const at = new Date(date);
+  at.setHours(h, m, 0, 0);
+  return at;
+}
+
+/** `days` days before a deadline, at its own time (all-day ones at `allDayTime`). */
+function daysBefore(e: CalendarEvent, days: number, allDayTime: string): Date {
+  const at = e.allDay ? atTime(e.start, allDayTime) : new Date(e.start);
+  at.setDate(at.getDate() - days);
+  return at;
+}
+
+function describeReminder(e: CalendarEvent): string {
+  const course = courseForEvent(e);
+  const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
+  return `${e.summary}${time}${course ? ` — ${displayName(course)}` : ""}`;
+}
+
+/** Every reminder the settings ask for, for deadlines still ahead and not Done,
+ *  one per day and kind: the evening before, the morning of, and (for exams)
+ *  some days before. Past ones included: computers send those they missed. */
+function plannedReminders(now: Date): PlannedReminder[] {
+  const r = config.settings.reminders;
   const byDay = new Map<string, CalendarEvent[]>();
   for (const e of events) {
-    if (isDone(e) || e.start <= now) continue;
+    if (isDone(e) || (e.start <= now && !(e.allDay && sameDay(e.start, now)))) continue;
     const key = isoDate(e.start);
-    const list = byDay.get(key) ?? [];
-    list.push(e);
-    byDay.set(key, list);
+    byDay.set(key, [...(byDay.get(key) ?? []), e]);
   }
-
-  const describe = (e: CalendarEvent) => {
-    const course = courseForEvent(e)?.name;
-    const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
-    return `${e.summary}${time}${course ? ` — ${course}` : ""}`;
+  const planned: PlannedReminder[] = [];
+  const add = (at: Date, kind: PlannedReminder["kind"], list: CalendarEvent[], title: string) => {
+    if (list.length > 0) planned.push({ at, kind, events: list, title, body: list.map(describeReminder).join("\n") });
   };
-
-  const planned: { at: Date; title: string; body: string }[] = [];
   for (const dayEvents of byDay.values()) {
     const day = new Date(dayEvents[0].start);
     day.setHours(0, 0, 0, 0);
-
-    const eveningBefore = new Date(day);
-    eveningBefore.setDate(eveningBefore.getDate() - 1);
-    eveningBefore.setHours(REMIND_TOMORROW_AT[0], REMIND_TOMORROW_AT[1], 0, 0);
-    if (eveningBefore > now) {
-      planned.push({
-        at: eveningBefore,
-        title: t().notifyDueTomorrow(dayEvents.length),
-        body: dayEvents.map(describe).join("\n"),
-      });
+    if (r.day_before === "same") {
+      // Each deadline 24 hours ahead (all-day ones at 18:00), grouped by time.
+      const byTime = new Map<number, CalendarEvent[]>();
+      for (const e of dayEvents) {
+        const at = daysBefore(e, 1, "18:00").getTime();
+        byTime.set(at, [...(byTime.get(at) ?? []), e]);
+      }
+      for (const [at, list] of byTime) add(new Date(at), "tomorrow", list, t().notifyDueTomorrow(list.length));
+    } else if (r.day_before) {
+      const before = new Date(day);
+      before.setDate(before.getDate() - 1);
+      add(atTime(before, r.day_before), "tomorrow", dayEvents, t().notifyDueTomorrow(dayEvents.length));
     }
-
-    const morning = new Date(day);
-    morning.setHours(REMIND_TODAY_AT[0], REMIND_TODAY_AT[1], 0, 0);
-    const stillAhead = dayEvents.filter((e) => e.allDay || e.start > morning);
-    if (morning > now && stillAhead.length > 0) {
-      planned.push({
-        at: morning,
-        title: t().notifyDueToday(stillAhead.length),
-        body: stillAhead.map(describe).join("\n"),
-      });
+    if (r.same_day) {
+      const at = atTime(day, r.same_day);
+      const stillAhead = dayEvents.filter((e) => e.allDay || e.start > at);
+      add(at, "today", stillAhead, t().notifyDueToday(stillAhead.length));
+    }
+    if (r.exam_days) {
+      // At the day-before reminder's time (or each exam's own, for "same").
+      const examDays = r.exam_days;
+      const time = r.day_before && r.day_before !== "same" ? r.day_before : "18:00";
+      const byTime = new Map<number, CalendarEvent[]>();
+      for (const e of dayEvents.filter((e) => e.exam)) {
+        const at =
+          r.day_before === "same" ? daysBefore(e, examDays, time) : atTime(daysBefore(e, examDays, time), time);
+        byTime.set(at.getTime(), [...(byTime.get(at.getTime()) ?? []), e]);
+      }
+      for (const [at, list] of byTime) {
+        add(new Date(at), `exam${examDays}`, list, t().notifyExamSoon(list.length, examDays));
+      }
     }
   }
-  planned.sort((a, b) => a.at.getTime() - b.at.getTime());
+  return planned.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
 
+/** Phones: replaces all scheduled reminders with fresh ones. Runs after every
+ *  sync, Done, edit and settings change. */
+async function scheduleReminders(): Promise<void> {
+  const now = new Date();
+  const planned = plannedReminders(now).filter((p) => p.at > now);
   if (!(await ensureNotificationPermission())) return;
   // Not cancelAll(): on iOS it fails (plugin 2.4 sends no ids).
   const scheduled = await pending();
@@ -2671,65 +2851,83 @@ function asPhoneLocalTime(date: Date): Date {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
 }
 
-/** Sends at most one "due today" and one "due tomorrow" notification per
- *  deadline, ever: sent ones are remembered in config.notified_keys. Runs
- *  after every sync, so with the 30-minute timer a reminder arrives within
- *  half an hour of the day starting (if the app is open). Done items are skipped. */
-async function sendReminders(): Promise<void> {
+/** Reminders whose time has already passed count as sent for an item you just
+ *  added or moved: a "due tomorrow" for something typed in a second ago is
+ *  noise. (Missed reminders are only caught up on for deadlines you already had.) */
+function skipPassedReminders(uid: string): void {
   const now = new Date();
-  const today = startOfToday();
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const dayAfter = new Date(today);
-  dayAfter.setDate(dayAfter.getDate() + 2);
+  for (const reminder of plannedReminders(now)) {
+    if (reminder.at > now || !reminder.events.some((e) => e.uid === uid)) continue;
+    const key = `${uid}|${reminder.kind}`;
+    if (!config.notified_keys.includes(key)) config.notified_keys.push(key);
+  }
+}
 
-  const notYetSent = (e: CalendarEvent, kind: string) =>
-    !config.notified_keys.includes(`${e.uid}|${kind}`);
+/** Computers: a timer for the exact second the next reminder is due (the
+ *  minute check below is only a backup, e.g. after the computer slept). */
+let nextReminderTimer: number | null = null;
 
-  // Due today and not already past (a timed deadline earlier today is overdue).
-  const dueToday = events.filter(
-    (e) =>
-      !isDone(e) &&
-      e.start >= today &&
-      e.start < tomorrow &&
-      (e.allDay || e.start > now) &&
-      notYetSent(e, "today"),
-  );
-  const dueTomorrow = events.filter(
-    (e) => !isDone(e) && e.start >= tomorrow && e.start < dayAfter && notYetSent(e, "tomorrow"),
-  );
+function armNextReminder(now: Date): void {
+  if (nextReminderTimer !== null) window.clearTimeout(nextReminderTimer);
+  nextReminderTimer = null;
+  const next = plannedReminders(now).find((p) => p.at > now);
+  if (!next) return;
+  // At most an hour ahead: long timers drift, and plans change with syncs anyway.
+  const wait = Math.min(next.at.getTime() - now.getTime(), 60 * 60 * 1000);
+  nextReminderTimer = window.setTimeout(() => void sendReminders(), wait + 250);
+}
+
+/** Computers: sends each reminder whose time has come, once per deadline and
+ *  kind (sent ones are remembered in config.notified_keys). Runs every minute
+ *  and after every sync, so it's on time while the app runs, and catches up on
+ *  missed ones (for deadlines still ahead) when it starts. */
+let remindersQueue: Promise<void> = Promise.resolve();
+
+/** One check at a time: two at once (the exact-time timer and a sync, say)
+ *  would both see a reminder as unsent and send it twice. */
+function sendReminders(): Promise<void> {
+  remindersQueue = remindersQueue.then(sendDueReminders, sendDueReminders);
+  return remindersQueue;
+}
+
+async function sendDueReminders(): Promise<void> {
+  const now = new Date();
+  const notYetSent = (e: CalendarEvent, kind: string) => !config.notified_keys.includes(`${e.uid}|${kind}`);
 
   // Forget reminders for deadlines no longer in the calendar, so the list stays small.
   const uids = new Set(allEvents.map((e) => e.uid));
-  const kept = config.notified_keys.filter((key) => uids.has(key.split("|")[0]));
+  // The deadline's id is everything before the last "|": own items' ids ("own|…") contain one too.
+  const kept = config.notified_keys.filter((key) => uids.has(key.slice(0, key.lastIndexOf("|"))));
   const pruned = kept.length !== config.notified_keys.length;
   config.notified_keys = kept;
 
-  if (dueToday.length === 0 && dueTomorrow.length === 0) {
+  // Only the newest of each deadline's due reminders: no "due tomorrow"
+  // arriving with "due today" after the computer was off.
+  const due = plannedReminders(now).filter((p) => p.at <= now).reverse();
+  const covered = new Set<string>();
+  const toSend: PlannedReminder[] = [];
+  for (const reminder of due) {
+    const list = reminder.events.filter((e) => !covered.has(e.uid) && notYetSent(e, reminder.kind));
+    for (const e of reminder.events) covered.add(e.uid);
+    if (list.length === 0) continue;
+    const title =
+      reminder.kind === "today"
+        ? t().notifyDueToday(list.length)
+        : reminder.kind === "tomorrow"
+          ? t().notifyDueTomorrow(list.length)
+          : t().notifyExamSoon(list.length, config.settings.reminders.exam_days ?? 0);
+    toSend.push({ ...reminder, events: list, title, body: list.map(describeReminder).join("\n") });
+  }
+
+  armNextReminder(now);
+  if (toSend.length === 0) {
     if (pruned) await saveConfig();
     return;
   }
   if (!(await ensureNotificationPermission())) return;
-
-  const describe = (e: CalendarEvent) => {
-    const course = courseForEvent(e)?.name;
-    const time = e.allDay ? "" : ` (${formatTime(e.start)})`;
-    return `${e.summary}${time}${course ? ` — ${course}` : ""}`;
-  };
-
-  if (dueToday.length > 0) {
-    sendNotification({
-      title: t().notifyDueToday(dueToday.length),
-      body: dueToday.map(describe).join("\n"),
-    });
-    for (const e of dueToday) config.notified_keys.push(`${e.uid}|today`);
-  }
-  if (dueTomorrow.length > 0) {
-    sendNotification({
-      title: t().notifyDueTomorrow(dueTomorrow.length),
-      body: dueTomorrow.map(describe).join("\n"),
-    });
-    for (const e of dueTomorrow) config.notified_keys.push(`${e.uid}|tomorrow`);
+  for (const reminder of toSend) {
+    sendNotification({ title: reminder.title, body: reminder.body });
+    for (const e of reminder.events) config.notified_keys.push(`${e.uid}|${reminder.kind}`);
   }
   await saveConfig();
 }
@@ -2841,6 +3039,8 @@ itemForm.addEventListener("submit", async (e) => {
     config.own_items.push({ id: crypto.randomUUID(), ...values });
   }
   itemDialog.close();
+  rebuildEvents();
+  skipPassedReminders(`own|${editing?.id ?? editingItem?.id ?? config.own_items[config.own_items.length - 1].id}`);
   await saveOwnItems();
 });
 

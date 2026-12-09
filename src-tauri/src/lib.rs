@@ -1674,7 +1674,49 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// --- Notification banners while the app is in front (macOS) ----------------------
+//
+// macOS asks an app's notification "delegate" whether to show a banner when the
+// app is in front, and without an answer it only files it in Notification
+// Center. The notification library (mac-notification-sys, via the
+// notification plugin) has a delegate class, NotificationCenterDelegate, that
+// doesn't answer; this adds the answer "yes" to that class at launch, through
+// the Objective-C runtime, so reminders always show as native banners.
+#[cfg(target_os = "macos")]
+mod front_banners {
+    use std::ffi::{c_char, c_void};
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn class_addMethod(class: *mut c_void, sel: *mut c_void, imp: *const c_void, types: *const c_char) -> bool;
+    }
+
+    /// -userNotificationCenter:shouldPresentNotification: → YES.
+    extern "C" fn should_present(_this: *mut c_void, _cmd: *mut c_void, _center: *mut c_void, _note: *mut c_void) -> bool {
+        true
+    }
+
+    pub fn enable() {
+        unsafe {
+            let class = objc_getClass(c"NotificationCenterDelegate".as_ptr());
+            if class.is_null() {
+                eprintln!("notification banners: the library's delegate class wasn't found");
+                return;
+            }
+            let sel = sel_registerName(c"userNotificationCenter:shouldPresentNotification:".as_ptr());
+            // Returns BOOL; takes self, _cmd, the centre and the notification.
+            let types = if cfg!(target_arch = "aarch64") { c"B@:@@" } else { c"c@:@@" };
+            class_addMethod(class, sel, should_present as *const c_void, types.as_ptr());
+        }
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    front_banners::enable();
+
     #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default();
 
