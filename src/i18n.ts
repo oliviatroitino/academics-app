@@ -37,6 +37,20 @@ const en = {
   settingsCourses: "Courses",
   settingsReminders: "Reminders",
   rowDetailsHint: "Tap for the course and notes",
+  settingsSync: "Sync",
+  syncThisDevice: "Sync this device",
+  syncOffHere: "Off on this device. Changes made here stay here until you turn it back on.",
+  syncSignInFirst: "Sign in to Blackboard to sync.",
+  syncedAt: (time: string) => `Synced at ${time}. It syncs after every change, when you come back to the app, and every 30 seconds while it's open.`,
+  syncDevicesNow: "Sync now",
+  syncWhatLabel: "What syncs",
+  syncWhat:
+    "Done marks, your own assignments and exams, course names, colours and on/off, professor fixes, read news, the view Upcoming opens in, and reminder settings.",
+  syncNotWhat:
+    "Not synced (each device has its own): language, university website, how often to check Blackboard, folded cards.",
+  syncPrivacyLabel: "Privacy",
+  syncPrivacy:
+    "Encrypted on your device with a key made from your Blackboard password, which never leaves it. The server only stores data it can't read.",
   remindersHint:
     "Same on all your devices. Phones remind you even when the app is closed; computers while it's running (it stays in the menu bar).",
   remindDayBefore: "The day before",
@@ -260,6 +274,20 @@ const es: Strings = {
   settingsCourses: "Asignaturas",
   settingsReminders: "Avisos",
   rowDetailsHint: "Toca para ver la asignatura y las notas",
+  settingsSync: "Sincronización",
+  syncThisDevice: "Sincronizar este dispositivo",
+  syncOffHere: "Desactivada en este dispositivo. Lo que cambies aquí se queda aquí hasta que la vuelvas a activar.",
+  syncSignInFirst: "Inicia sesión en Blackboard para sincronizar.",
+  syncedAt: (time) => `Sincronizado a las ${time}. Se sincroniza tras cada cambio, al volver a la app y cada 30 segundos mientras está abierta.`,
+  syncDevicesNow: "Sincronizar ahora",
+  syncWhatLabel: "Qué se sincroniza",
+  syncWhat:
+    "Las marcas de Hecho, tus entregas y exámenes propios, los nombres, colores y activación de las asignaturas, los profesores corregidos, las novedades leídas, la vista con la que se abre Próximas entregas y los ajustes de avisos.",
+  syncNotWhat:
+    "No se sincroniza (cada dispositivo tiene el suyo): idioma, web de la universidad, cada cuánto mirar Blackboard y las tarjetas plegadas.",
+  syncPrivacyLabel: "Privacidad",
+  syncPrivacy:
+    "Se cifra en tu dispositivo con una clave hecha a partir de tu contraseña de Blackboard, que nunca sale de él. El servidor solo guarda datos que no puede leer.",
   remindersHint:
     "Igual en todos tus dispositivos. El teléfono avisa aunque la app esté cerrada; el ordenador, mientras la app está abierta (se queda en la barra de menús).",
   remindDayBefore: "El día anterior",

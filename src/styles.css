@@ -427,6 +427,12 @@ input[type="text"].time-input {
   opacity: 0.45;
 }
 
+/* Settings → Sync */
+.sync-settings-status {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+}
+
 /* On/off switch */
 .switch {
   position: relative;

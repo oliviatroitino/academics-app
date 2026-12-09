@@ -122,10 +122,12 @@ interface Settings {
   reminders: ReminderSettings;
   /** Null: this device's default (phones: on opening; computers: 30 min). Per device. */
   check_every: CheckEvery | null;
+  /** Sync between devices on this device. Per device. */
+  sync_enabled: boolean;
 }
 
 function defaultSettings(): Settings {
-  return { default_view: "last", check_every: null, reminders: defaultReminders() };
+  return { default_view: "last", check_every: null, sync_enabled: true, reminders: defaultReminders() };
 }
 
 /** An assignment or exam you added yourself. */
@@ -330,6 +332,10 @@ const remindSameDayOn = document.querySelector<HTMLInputElement>("#remind-same-d
 const remindSameDayTime = document.querySelector<HTMLInputElement>("#remind-same-day-time")!;
 const remindExamDays = document.querySelector<HTMLSelectElement>("#remind-exam-days")!;
 const reminderStatus = document.querySelector<HTMLParagraphElement>("#reminder-status")!;
+const syncEnabledInput = document.querySelector<HTMLInputElement>("#sync-enabled")!;
+const syncSettingsStatus = document.querySelector<HTMLParagraphElement>("#sync-settings-status")!;
+const syncSettingsDetail = document.querySelector<HTMLParagraphElement>("#sync-settings-detail")!;
+const syncNowButton = document.querySelector<HTMLButtonElement>("#sync-now-button")!;
 const hiddenDeadlinesHint = document.querySelector<HTMLButtonElement>("#hidden-deadlines-hint")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
@@ -436,7 +442,13 @@ interface SyncPulled {
   rekey: boolean;
 }
 
+/** The latest sync status, also shown in Settings → Sync. */
+let deviceSyncNote: { text: string; detail: string } | null = null;
+let lastDeviceSync: Date | null = null;
+
 function showDeviceSync(text: string, detail: string): void {
+  deviceSyncNote = { text, detail };
+  renderSyncSettings();
   deviceSyncStatus.hidden = false;
   deviceSyncStatus.textContent = text;
   deviceSyncStatus.title = detail;
@@ -498,6 +510,10 @@ function applyLocalSyncable(synced: Syncable): void {
 async function startDeviceSync(): Promise<void> {
   const password = pendingSyncPassword;
   pendingSyncPassword = null;
+  if (!config.settings.sync_enabled) {
+    renderSyncSettings();
+    return;
+  }
   try {
     deviceSyncReady = await invoke<boolean>("sync_unlock", { baseUrl: blackboardBase(), password });
   } catch (err) {
@@ -509,11 +525,16 @@ async function startDeviceSync(): Promise<void> {
   else showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
 }
 
-function stopDeviceSync(): void {
+/** `forget`: also drop the last synced document (signing out, another site).
+ *  Turning sync off keeps it, so turning it back on only sends what changed
+ *  here meanwhile instead of overriding the other devices' newer changes. */
+function stopDeviceSync(forget = true): void {
   deviceSyncReady = false;
   deviceSyncStatus.hidden = true;
   toggleSyncDetail(false);
-  config.sync = null;
+  deviceSyncNote = null;
+  if (forget) config.sync = null;
+  renderSyncSettings();
 }
 
 function scheduleDeviceSync(): void {
@@ -577,6 +598,7 @@ async function syncDevices(): Promise<void> {
         renderAll();
         void updateReminders();
       }
+      lastDeviceSync = new Date();
       showDeviceSync(t().deviceSynced, t().deviceSyncedDetail);
       break;
     }
@@ -654,7 +676,54 @@ function fillSettings(): void {
   closeChangeLogin();
   renderSettingsCourses();
   fillReminderSettings();
+  renderSyncSettings();
 }
+
+// Settings → Sync: on/off for this device, the latest status, Sync now.
+
+function renderSyncSettings(): void {
+  const on = config.settings.sync_enabled;
+  syncEnabledInput.checked = on;
+  syncEnabledInput.setAttribute("aria-label", t().syncThisDevice);
+  syncNowButton.disabled = !on || !deviceSyncReady || deviceSyncRunning;
+  let status: string;
+  let detail = "";
+  if (!on) {
+    status = t().syncOffHere;
+  } else if (appContent.hidden) {
+    status = t().syncSignInFirst;
+  } else if (deviceSyncRunning) {
+    status = t().deviceSyncing;
+  } else if (deviceSyncNote && deviceSyncNote.text !== t().deviceSynced) {
+    status = deviceSyncNote.text;
+    detail = deviceSyncNote.detail;
+  } else if (lastDeviceSync) {
+    status = t().syncedAt(formatTime(lastDeviceSync));
+  } else {
+    status = t().deviceSyncing;
+  }
+  syncSettingsStatus.textContent = status;
+  syncSettingsDetail.textContent = detail;
+}
+
+syncEnabledInput.addEventListener("change", async () => {
+  config.settings.sync_enabled = syncEnabledInput.checked;
+  if (syncEnabledInput.checked) {
+    await saveConfig();
+    if (!appContent.hidden) await startDeviceSync();
+  } else {
+    stopDeviceSync(false);
+    await saveConfig();
+  }
+  renderSyncSettings();
+});
+
+syncNowButton.addEventListener("click", async () => {
+  syncNowButton.disabled = true;
+  syncSettingsStatus.textContent = t().deviceSyncing;
+  await syncDevices();
+  renderSyncSettings();
+});
 
 // Settings → Reminders: each reminder on/off with its time, typed (with the
 // half hours suggested), plus an earlier one for exams. The day-before one can
