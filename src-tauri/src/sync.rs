@@ -13,9 +13,12 @@
 // The vault's id is a sha256 of the Blackboard site and user id: the server
 // never learns who you are, nor your password, nor what's in the vault.
 //
-// The derived key (never the password) is kept in the Keychain / Credential
-// Manager, so sync keeps working between sign-ins. A previous key is kept
-// after a password change, to re-encrypt the vault with the new one.
+// The derived key (never the password) is kept in the iPhone Keychain / Windows
+// Credential Manager, so sync keeps working between sign-ins. A previous key is
+// kept after a password change, to re-encrypt the vault with the new one.
+// On the Mac it's kept in memory only and made again from the saved login at
+// each launch: macOS kept asking "allow access?" for it, even after "Always
+// Allow", because the app isn't signed by an Apple developer.
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
@@ -32,9 +35,9 @@ use sha2::{Digest, Sha256};
 const SUPABASE_URL: &str = "https://lfzdayibejargnkmewds.supabase.co";
 const SUPABASE_KEY: &str = "sb_publishable_yHwbMwlxVJqrJn6QVg1ocA_zPVB060V";
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.sync";
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 const KEYCHAIN_ACCOUNT: &str = "key";
 
 /// One person's vault key, derived from their password.
@@ -49,7 +52,7 @@ pub struct VaultKey {
 }
 
 /// What the Keychain keeps: the current key, and the one before a password change.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredKeys {
     pub current: VaultKey,
     pub previous: Option<VaultKey>,
@@ -107,29 +110,60 @@ pub fn decrypt(key: &VaultKey, data: &str) -> Result<String, String> {
 
 // --- The Keychain ---------------------------------------------------------------
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn keychain_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
         .map_err(|e| format!("couldn't open the Keychain: {e}"))
 }
 
-pub fn load_keys() -> Option<StoredKeys> {
-    #[cfg(not(target_os = "android"))]
-    {
-        let json = keychain_entry().ok()?.get_password().ok()?;
-        serde_json::from_str(&json).ok()
-    }
-    #[cfg(target_os = "android")]
-    None
+/// The keys as last read or written, so the Keychain is read once per launch:
+/// every read can make macOS ask "allow access?" again, and sync runs every
+/// 30 s. `None`: not read yet; `Some(None)`: read, and there's no key.
+static CACHE: std::sync::Mutex<Option<Option<StoredKeys>>> = std::sync::Mutex::new(None);
+
+fn cached() -> Option<Option<StoredKeys>> {
+    CACHE.lock().ok()?.clone()
 }
 
+fn set_cache(keys: Option<StoredKeys>) {
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some(keys);
+    }
+}
+
+pub fn load_keys() -> Option<StoredKeys> {
+    if let Some(keys) = cached() {
+        return keys;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
+    let keys: Option<StoredKeys> = keychain_entry()
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .and_then(|json| serde_json::from_str(&json).ok());
+    #[cfg(any(target_os = "android", target_os = "macos"))]
+    let keys: Option<StoredKeys> = None;
+    set_cache(keys.clone());
+    keys
+}
+
+/// Saves the keys, only touching the Keychain when they changed.
 pub fn store_keys(keys: &StoredKeys) -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
+    if load_keys().as_ref() == Some(keys) {
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        set_cache(Some(keys.clone()));
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
     {
         let json = serde_json::to_string(keys).map_err(|e| e.to_string())?;
         keychain_entry()?
             .set_password(&json)
-            .map_err(|e| format!("couldn't save the sync key: {e}"))
+            .map_err(|e| format!("couldn't save the sync key: {e}"))?;
+        set_cache(Some(keys.clone()));
+        Ok(())
     }
     #[cfg(target_os = "android")]
     {
@@ -139,10 +173,11 @@ pub fn store_keys(keys: &StoredKeys) -> Result<(), String> {
 }
 
 pub fn forget_keys() {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
     if let Ok(entry) = keychain_entry() {
         let _ = entry.delete_credential();
     }
+    set_cache(None);
 }
 
 /// After deriving `new`: keep it, and keep the old key as `previous` when the
