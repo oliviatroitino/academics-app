@@ -1814,6 +1814,22 @@ function unmatchedCount(): number {
  *  professor/topics already typed in (matched by id, then by name). */
 function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
   const previous = config.courses;
+  // A course new on this device (or back after being gone) starts from the
+  // last synced name, colour and ticks, not empty: an empty one would count
+  // as you clearing them and wipe them on your other devices.
+  const synced = config.sync?.doc.prefs ?? {};
+  const syncedName = (id: string): string | null => {
+    const v = synced[`course_name:${id}`]?.value;
+    return typeof v === "string" ? v : null;
+  };
+  const syncedColor = (id: string): number | null => {
+    const v = synced[`course_color:${id}`]?.value;
+    return typeof v === "number" && isColor(v) ? v : null;
+  };
+  const syncedDone = (id: string): string[] => {
+    const v = synced[`topics_done:${id}`]?.value;
+    return Array.isArray(v) && v.every((d) => typeof d === "string") ? v : [];
+  };
   config.courses = fetched.map((c) => {
     const old =
       previous.find((p) => p.id === c.id) ??
@@ -1824,9 +1840,9 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       professor: old?.professor ?? null,
       topics: old?.topics ?? [],
       instructors: old?.instructors ?? [],
-      color: old?.color ?? null,
-      nickname: old?.nickname ?? null,
-      topics_done: old?.topics_done ?? [],
+      color: old ? old.color : syncedColor(c.id),
+      nickname: old ? old.nickname : syncedName(c.id),
+      topics_done: old ? old.topics_done : syncedDone(c.id),
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
