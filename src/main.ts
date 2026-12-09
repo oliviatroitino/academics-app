@@ -165,6 +165,10 @@ interface NewContent {
   id: string;
   title: string;
   created: string | null;
+  /** Last change; a folder's changes when it's made visible. */
+  modified: string | null;
+  parent_id: string | null;
+  folder: boolean;
 }
 
 interface CourseUpdates {
@@ -201,6 +205,10 @@ interface UpdatesState {
   read_ids: string[];
   /** The "Added" toggle: also show new course content. */
   show_added: boolean;
+  /** "<course id>|<content id>" → when it counts as added (see recordContents). */
+  content_seen: Record<string, string>;
+  /** Courses whose content was recorded at least once. */
+  content_courses: string[];
 }
 
 function emptyUpdatesState(): UpdatesState {
@@ -213,14 +221,19 @@ function emptyUpdatesState(): UpdatesState {
     read_before: null,
     read_ids: [],
     show_added: false,
+    content_seen: {},
+    content_courses: [],
   };
 }
 
 /** One row of the Updates list. */
 interface FeedItem {
   id: string;
-  /** For "added" items: the Blackboard content id, to download its files. */
+  /** For "added" items: the Blackboard content to open (if it has no files). */
   contentId: string | null;
+  /** For "added" items: where its files are (an Ultra page's files are on
+   *  its hidden body blocks, not on the page). */
+  fileIds: string[];
   kind: "announcement" | "newGrade" | "gradeChanged" | "added";
   course: Course | undefined;
   title: string;
@@ -2469,6 +2482,49 @@ function daysAgo(days: number): Date {
 }
 
 /** Records new and changed grades; returns the changes found this time. */
+/** When each content item counts as added. Its creation date isn't enough:
+ *  content copied from an earlier year keeps its old date and appears when the
+ *  professor makes its folder visible. So:
+ *  - the first time a course is read: the later of the item's creation date
+ *    and the last change of the folders it's in (a folder changes when it's
+ *    made visible);
+ *  - after that, an item not seen before counts from now, whatever its dates.
+ *  Items no longer there are forgotten. */
+function recordContents(fetched: CourseUpdates[], now: string): void {
+  const state = config.updates;
+  // Courses read this time start afresh; others (refused this time, or
+  // hidden) keep what was known, so they don't flood Updates when back.
+  const readNow = new Set(fetched.filter((c) => c.contents).map((c) => c.course_id));
+  const seen: Record<string, string> = {};
+  for (const [key, at] of Object.entries(state.content_seen)) {
+    if (!readNow.has(key.slice(0, key.indexOf("|")))) seen[key] = at;
+  }
+  for (const course of fetched) {
+    if (!course.contents) continue;
+    const firstTime = !state.content_courses.includes(course.course_id);
+    const byId = new Map(course.contents.map((c) => [c.id, c]));
+    for (const c of course.contents) {
+      const key = `${course.course_id}|${c.id}`;
+      const known = state.content_seen[key];
+      if (known && !firstTime) {
+        seen[key] = known;
+      } else if (!firstTime) {
+        seen[key] = now;
+      } else {
+        // The later of its creation and its folders' last change.
+        let latest = c.created ?? "";
+        for (let parent = byId.get(c.parent_id ?? ""), hops = 0; parent && hops < 20; hops++) {
+          if (parent.modified && parent.modified > latest) latest = parent.modified;
+          parent = byId.get(parent.parent_id ?? "");
+        }
+        if (latest) seen[key] = latest;
+      }
+    }
+    if (firstTime) state.content_courses.push(course.course_id);
+  }
+  state.content_seen = seen;
+}
+
 function recordGrades(fetched: CourseUpdates[], now: string): GradeChange[] {
   const state = config.updates;
   const changes: GradeChange[] = [];
@@ -2563,6 +2619,7 @@ async function syncUpdates(): Promise<void> {
       state.read_before = now;
     }
     const grades = recordGrades(fetched, now);
+    recordContents(fetched, now);
     const announcements = announcementsToNotify(fetched);
     const ids = new Set(feedItems(false).map((item) => item.id));
     state.read_ids = state.read_ids.filter((id) => ids.has(id));
@@ -2596,6 +2653,7 @@ function feedItems(filtered = true): FeedItem[] {
       items.push({
         id: `announcement|${a.id}`,
         contentId: null,
+        fileIds: [],
         kind: "announcement",
         course,
         title: a.title,
@@ -2604,16 +2662,33 @@ function feedItems(filtered = true): FeedItem[] {
       });
     }
     if (config.updates.show_added || !filtered) {
-      for (const c of fetched.contents ?? []) {
-        if (!c.created) continue;
+      // Folders aren't listed: the files added inside them are. An Ultra
+      // page's hidden body blocks ("ultraDocumentBody") count as the page:
+      // one entry, titled like the page, latest date of its parts.
+      const contents = fetched.contents ?? [];
+      const byId = new Map(contents.map((c) => [c.id, c]));
+      const entries = new Map<string, { target: NewContent; when: string; fileIds: string[] }>();
+      for (const c of contents) {
+        const when = config.updates.content_seen[`${fetched.course_id}|${c.id}`] ?? c.created;
+        if (c.folder || !when) continue;
+        const parent = c.title === "ultraDocumentBody" ? byId.get(c.parent_id ?? "") : undefined;
+        const target = parent ?? c;
+        if (target.title === "ultraDocumentBody") continue; // a stray block without its page
+        const entry = entries.get(target.id) ?? { target, when, fileIds: [] };
+        if (when > entry.when) entry.when = when;
+        entry.fileIds.push(c.id);
+        entries.set(target.id, entry);
+      }
+      for (const { target, when, fileIds } of entries.values()) {
         items.push({
-          id: `added|${c.id}`,
-          contentId: c.id,
+          id: `added|${target.id}`,
+          contentId: target.id,
+          fileIds: fileIds.includes(target.id) ? fileIds : [target.id, ...fileIds],
           kind: "added",
           course,
-          title: c.title,
+          title: target.title,
           text: null,
-          date: new Date(c.created),
+          date: new Date(when),
         });
       }
     }
@@ -2623,6 +2698,7 @@ function feedItems(filtered = true): FeedItem[] {
     items.push({
       id: change.id,
       contentId: null,
+      fileIds: [],
       kind: change.old === null ? "newGrade" : "gradeChanged",
       course: courseById(change.course_id),
       title:
@@ -2735,12 +2811,17 @@ async function download(item: FeedItem): Promise<void> {
   downloadStatus.set(item.id, t().downloading);
   renderUpdates();
   try {
-    const saved = await invoke<string[]>("blackboard_download", {
-      baseUrl: blackboardBase(),
-      courseId: course.id,
-      courseName: course.name,
-      contentId: item.contentId,
-    });
+    const saved: string[] = [];
+    for (const contentId of item.fileIds.length > 0 ? item.fileIds : [item.contentId]) {
+      saved.push(
+        ...(await invoke<string[]>("blackboard_download", {
+          baseUrl: blackboardBase(),
+          courseId: course.id,
+          courseName: course.name,
+          contentId,
+        })),
+      );
+    }
     if (saved.length === 0) {
       await invoke("blackboard_open_content", {
         baseUrl: blackboardBase(),
