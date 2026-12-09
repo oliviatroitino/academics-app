@@ -178,12 +178,12 @@ Each section is its own branch and PR.
       reminder, scheduled reminders, sync log, clear "notified" marks
 - [ ] About (version, check for updates); later Appearance (light/dark) with
       the aesthetic update
-- [ ] **Sign the GitHub Mac build too:** store the Apple Development
-      certificate (exported `.p12` + its password) as GitHub secrets and pass
-      `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and
-      `APPLE_SIGNING_IDENTITY` to the Mac job in `build.yml`. Keeps "Always
-      Allow" across updates for friends too. It does not remove the first-launch
-      "Open Anyway" step: only notarising with a paid Developer ID does.
+- [x] **GitHub Mac build stays unsigned** (decided 9 Dec 2026): signing it
+      with the Apple Development certificate would put your email and full
+      name in every public `.dmg`. Cost: friends' Macs ask for Keychain access
+      once after each update. Your own Mac builds stay signed
+      (`npm run build:mac`). If ever wanted: a paid Developer ID ($99/year)
+      shows the name but not the email, and allows notarising.
 
 ## Back burner
 
