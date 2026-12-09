@@ -444,7 +444,7 @@ function applyLocalSyncable(synced: Syncable): void {
     const name = synced.prefs[`course_name:${course.id}`];
     if (name === null || typeof name === "string") course.nickname = name;
     const color = synced.prefs[`course_color:${course.id}`];
-    if (typeof color === "number") course.color = color;
+    if (typeof color === "number" && isColor(color)) course.color = color;
   }
   const view = synced.prefs.default_view;
   if (view === "last" || view === "list" || view === "week" || view === "month") {
@@ -701,13 +701,14 @@ function renderCourseSetting(course: Course): HTMLDivElement {
   if (paletteOpenFor === course.id) {
     const palette = document.createElement("div");
     palette.className = "color-palette";
-    COURSE_COLORS.forEach((color, index) => {
+    COLOR_ORDER.forEach((index) => {
+      const color = COURSE_COLORS[index]!;
       const swatch = document.createElement("button");
       swatch.type = "button";
       swatch.className = "swatch";
       swatch.style.setProperty("--swatch", color);
-      swatch.setAttribute("aria-label", t().colorNumber(index + 1));
-      if ((course.color ?? 0) % COURSE_COLORS.length === index) swatch.classList.add("chosen");
+      swatch.setAttribute("aria-label", t().colorNumber(COLOR_ORDER.indexOf(index) + 1));
+      if (course.color === index) swatch.classList.add("chosen");
       swatch.addEventListener("click", async () => {
         course.color = index;
         paletteOpenFor = null;
@@ -2043,42 +2044,53 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
 
 // --- Course colours ----------------------------------------------------------
 
-/** Distinct colours that read well on light and dark backgrounds. Red is left
- *  out so a course never looks like the "overdue" colour. */
-const COURSE_COLORS = [
-  "#0a84ff", // blue
-  "#30a46c", // green
-  "#f76b15", // orange
-  "#8e4ec6", // purple
-  "#12a594", // teal
-  "#d6409f", // pink
-  "#e2a336", // amber
-  "#3e63dd", // indigo
-  "#00a2c7", // cyan
-  "#978365", // bronze
-  "#6e56cf", // violet
+/** Course colours, by the index saved in each course (and synced). Indexes
+ *  never change meaning: retired colours stay as null, so a course on one gets
+ *  a new colour instead of silently turning into another. The red is a coral,
+ *  apart from the crimson "overdue" label. */
+const COURSE_COLORS: (string | null)[] = [
+  "#0a84ff", // 0 blue
+  "#30a46c", // 1 green
+  "#f76b15", // 2 orange
+  "#8e4ec6", // 3 purple
+  null, // 4 teal (retired: too close to green)
+  "#d6409f", // 5 pink
+  "#e2a336", // 6 yellow
+  null, // 7 indigo (retired: too close to blue)
+  null, // 8 cyan (retired: too close to teal)
+  null, // 9 bronze (retired)
+  null, // 10 violet (retired: too close to purple)
+  "#e5484d", // 11 red
+  "#7cb518", // 12 lime
 ];
 
-/** Gives each shown course without a colour the least-used one, so the
+/** The colours in rainbow order, as the picker shows them. */
+const COLOR_ORDER = [0, 1, 12, 6, 2, 11, 5, 3];
+
+function isColor(index: number | null): index is number {
+  return index !== null && typeof COURSE_COLORS[index] === "string";
+}
+
+/** Gives each course without a (current) colour the least-used one, so the
  *  courses you see differ as much as possible. Returns true if any changed. */
 function assignCourseColors(): boolean {
-  const used = new Array(COURSE_COLORS.length).fill(0);
+  const used = new Map<number, number>(COLOR_ORDER.map((i) => [i, 0]));
   for (const c of config.courses) {
-    if (c.color !== null && isShown(c)) used[c.color % COURSE_COLORS.length]++;
+    if (isColor(c.color) && isShown(c)) used.set(c.color, used.get(c.color)! + 1);
   }
   let changed = false;
   for (const c of config.courses) {
-    if (c.color !== null) continue;
-    const least = used.indexOf(Math.min(...used));
+    if (isColor(c.color)) continue;
+    const least = COLOR_ORDER.reduce((best, i) => (used.get(i)! < used.get(best)! ? i : best));
     c.color = least;
-    if (isShown(c)) used[least]++;
+    if (isShown(c)) used.set(least, used.get(least)! + 1);
     changed = true;
   }
   return changed;
 }
 
 function courseColor(course: Course): string {
-  return COURSE_COLORS[(course.color ?? 0) % COURSE_COLORS.length];
+  return isColor(course.color) ? COURSE_COLORS[course.color]! : COURSE_COLORS[0]!;
 }
 
 function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
