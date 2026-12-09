@@ -749,7 +749,7 @@ function fillSettings(): void {
   void renderDownloadFolder();
 }
 
-// Settings → Blackboard → Save files in (computers only).
+// Settings → General → Save files in (computers only).
 
 const downloadFolderSetting = document.querySelector<HTMLDivElement>("#download-folder-setting")!;
 const downloadFolderPath = document.querySelector<HTMLElement>("#download-folder-path")!;
