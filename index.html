@@ -128,6 +128,8 @@
             <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses"></button>
             <button type="button" role="tab" data-section="reminders" data-i18n="settingsReminders"></button>
             <button type="button" role="tab" data-section="sync" data-i18n="settingsSync"></button>
+            <button type="button" role="tab" data-section="about" data-i18n="settingsAbout"></button>
+            <button type="button" role="tab" data-section="dev" data-i18n="settingsDev" id="dev-tab" hidden></button>
           </nav>
           <div class="settings-panels">
             <section class="card settings-panel" data-panel="general" role="tabpanel">
@@ -274,6 +276,52 @@
               <div class="setting">
                 <span class="setting-label" data-i18n="syncPrivacyLabel"></span>
                 <span class="hint" data-i18n="syncPrivacy"></span>
+              </div>
+            </section>
+
+            <section class="card settings-panel" data-panel="about" role="tabpanel" hidden>
+              <div class="setting about-app">
+                <span class="about-name">Academics</span>
+                <!-- Tapping the version 7 times turns on developer options (this device only). -->
+                <button id="about-version" class="about-version" type="button"></button>
+                <span class="hint" data-i18n="aboutWhat"></span>
+                <p id="dev-unlock-status" class="hint"></p>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="aboutDataLabel"></span>
+                <span class="hint" data-i18n="aboutData"></span>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="aboutCreditsLabel"></span>
+                <span class="hint" data-i18n="aboutCredits"></span>
+              </div>
+            </section>
+
+            <section class="card settings-panel" data-panel="dev" role="tabpanel" hidden>
+              <p class="hint" data-i18n="devHint"></p>
+              <div class="setting">
+                <span class="setting-label" data-i18n="devTestReminder"></span>
+                <span class="hint" data-i18n="devTestReminderHint"></span>
+                <div class="row"><button id="dev-test-reminder" type="button" data-i18n="devSend"></button></div>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="devUpcomingReminders"></span>
+                <ul id="dev-reminders" class="dev-list"></ul>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="devSyncLog"></span>
+                <ul id="dev-sync-log" class="dev-list"></ul>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="devResets"></span>
+                <div class="row dev-buttons">
+                  <button id="dev-clear-notified" type="button" data-i18n="devClearNotified"></button>
+                  <button id="dev-reset-updates" type="button" data-i18n="devResetUpdates"></button>
+                </div>
+                <p id="dev-status" class="hint"></p>
+              </div>
+              <div class="setting">
+                <div class="row"><button id="dev-off" class="link-button" type="button" data-i18n="devTurnOff"></button></div>
               </div>
             </section>
           </div>

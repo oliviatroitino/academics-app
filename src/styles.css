@@ -433,6 +433,35 @@ input[type="text"].time-input {
   font-size: 0.9rem;
 }
 
+/* Settings → About and Developer */
+.about-name {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.about-version {
+  all: unset;
+  cursor: default;
+  color: var(--muted);
+  font-size: 0.9rem;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dev-list {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.dev-buttons {
+  flex-wrap: wrap;
+}
+
 /* On/off switch */
 .switch {
   position: relative;

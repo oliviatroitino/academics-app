@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
@@ -352,6 +353,12 @@ const syncEnabledInput = document.querySelector<HTMLInputElement>("#sync-enabled
 const syncSettingsStatus = document.querySelector<HTMLParagraphElement>("#sync-settings-status")!;
 const syncSettingsDetail = document.querySelector<HTMLParagraphElement>("#sync-settings-detail")!;
 const syncNowButton = document.querySelector<HTMLButtonElement>("#sync-now-button")!;
+const devTab = document.querySelector<HTMLButtonElement>("#dev-tab")!;
+const aboutVersion = document.querySelector<HTMLButtonElement>("#about-version")!;
+const devUnlockStatus = document.querySelector<HTMLParagraphElement>("#dev-unlock-status")!;
+const devReminders = document.querySelector<HTMLUListElement>("#dev-reminders")!;
+const devSyncLog = document.querySelector<HTMLUListElement>("#dev-sync-log")!;
+const devStatus = document.querySelector<HTMLParagraphElement>("#dev-status")!;
 const hiddenDeadlinesHint = document.querySelector<HTMLButtonElement>("#hidden-deadlines-hint")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
@@ -417,8 +424,8 @@ async function loadConfig(): Promise<void> {
 
 async function saveConfig(): Promise<void> {
   await invoke("save_config", { config });
-  // A change that may need to reach your other devices.
-  if (!applyingSync) scheduleDeviceSync();
+  // Only a change to what syncs needs to reach your other devices.
+  if (!applyingSync && hasUnsyncedChanges()) scheduleDeviceSync("change");
 }
 
 // --- Sync between devices ------------------------------------------------------
@@ -461,6 +468,22 @@ interface SyncPulled {
 /** The latest sync status, also shown in Settings → Sync. */
 let deviceSyncNote: { text: string; detail: string } | null = null;
 let lastDeviceSync: Date | null = null;
+/** The last syncs, why they ran and what came of them, newest first
+ *  (Settings → Developer). */
+const syncLog: { at: Date; text: string }[] = [];
+type SyncReason = "timer" | "focus" | "change" | "start" | "manual" | "again";
+
+function logSync(reason: SyncReason, outcome: string): void {
+  syncLog.unshift({ at: new Date(), text: `${t().devSyncWhy[reason]} → ${outcome}` });
+  syncLog.splice(30);
+  if (!devTab.hidden) renderDevLog();
+}
+
+/** Whether this device has changes the last sync didn't include. */
+function hasUnsyncedChanges(): boolean {
+  if (!config.sync) return true;
+  return JSON.stringify(captureLocal(config.sync.doc, localSyncable())) !== JSON.stringify(config.sync.doc);
+}
 
 function showDeviceSync(text: string, detail: string): void {
   deviceSyncNote = { text, detail };
@@ -537,7 +560,7 @@ async function startDeviceSync(): Promise<void> {
     showDeviceSync(t().deviceSyncFailed, String(err));
     return;
   }
-  if (deviceSyncReady) void syncDevices();
+  if (deviceSyncReady) void syncDevices("start");
   else showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
 }
 
@@ -553,17 +576,17 @@ function stopDeviceSync(forget = true): void {
   renderSyncSettings();
 }
 
-function scheduleDeviceSync(): void {
+function scheduleDeviceSync(reason: SyncReason): void {
   if (!deviceSyncReady) return;
   if (deviceSyncTimer !== null) window.clearTimeout(deviceSyncTimer);
   deviceSyncTimer = window.setTimeout(() => {
     deviceSyncTimer = null;
-    void syncDevices();
+    void syncDevices(reason);
   }, 1500);
 }
 
 /** Sends this device's changes and takes in the other devices'. */
-async function syncDevices(): Promise<void> {
+async function syncDevices(reason: SyncReason): Promise<void> {
   if (!deviceSyncReady) return;
   if (deviceSyncRunning) {
     deviceSyncAgain = true;
@@ -578,7 +601,8 @@ async function syncDevices(): Promise<void> {
       const remote = pulled ? parseDoc(pulled.data) : null;
       const merged = remote ? mergeDocs(local, remote) : local;
       let version = pulled?.version ?? 0;
-      if (!remote || pulled?.rekey || JSON.stringify(merged) !== JSON.stringify(remote)) {
+      const sending = !remote || pulled?.rekey || JSON.stringify(merged) !== JSON.stringify(remote);
+      if (sending) {
         try {
           version = await invoke<number>("sync_push", {
             data: JSON.stringify(merged),
@@ -609,17 +633,29 @@ async function syncDevices(): Promise<void> {
       } finally {
         applyingSync = false;
       }
-      if (JSON.stringify(localSyncable()) !== before) {
+      const received = JSON.stringify(localSyncable()) !== before;
+      if (received) {
         rebuildEvents();
         renderAll();
         void updateReminders();
       }
       lastDeviceSync = new Date();
       showDeviceSync(t().deviceSynced, t().deviceSyncedDetail);
+      logSync(
+        reason,
+        sending && received
+          ? t().devSyncBoth
+          : sending
+            ? t().devSyncSent
+            : received
+              ? t().devSyncReceived
+              : t().devSyncNothing,
+      );
       break;
     }
   } catch (err) {
     const code = String(err);
+    logSync(reason, t().devSyncError(code));
     if (code === "NO_KEY") {
       deviceSyncReady = false;
       showDeviceSync(t().deviceSyncOff, t().deviceSyncNeedsPassword);
@@ -632,18 +668,23 @@ async function syncDevices(): Promise<void> {
     deviceSyncRunning = false;
     if (deviceSyncAgain) {
       deviceSyncAgain = false;
-      scheduleDeviceSync();
+      scheduleDeviceSync("again");
     }
   }
 }
 
 window.setInterval(() => {
-  if (document.visibilityState === "visible") void syncDevices();
+  if (document.visibilityState === "visible") void syncDevices("timer");
 }, DEVICE_SYNC_EVERY_SECONDS * 1000);
-window.addEventListener("focus", () => void syncDevices());
+/** Coming back to the app: sync, unless it did in the last 15 seconds. */
+function syncOnReturn(): void {
+  if (lastDeviceSync && Date.now() - lastDeviceSync.getTime() < 15 * 1000) return;
+  void syncDevices("focus");
+}
+window.addEventListener("focus", syncOnReturn);
 // Phones don't send "focus" when you come back to the app: this covers them.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") void syncDevices();
+  if (document.visibilityState === "visible") syncOnReturn();
 });
 
 // --- Settings page -------------------------------------------------------------
@@ -693,7 +734,126 @@ function fillSettings(): void {
   renderSettingsCourses();
   fillReminderSettings();
   renderSyncSettings();
+  void renderAbout();
+  if (devUnlocked()) void renderDev();
 }
+
+// Settings → About, and the developer options it unlocks (tap the version 7
+// times). Developer options are per device (localStorage), off by default.
+
+const DEV_KEY = "dev-options";
+let versionTaps = 0;
+
+function devUnlocked(): boolean {
+  return localStorage.getItem(DEV_KEY) === "on";
+}
+
+function showDevTab(): void {
+  devTab.hidden = !devUnlocked();
+}
+
+async function renderAbout(): Promise<void> {
+  const version = await getVersion().catch(() => "?");
+  aboutVersion.textContent = t().aboutVersion(version);
+}
+
+aboutVersion.addEventListener("click", () => {
+  if (devUnlocked()) {
+    devUnlockStatus.textContent = t().devAlreadyOn;
+    return;
+  }
+  versionTaps++;
+  const left = 7 - versionTaps;
+  if (left <= 0) {
+    localStorage.setItem(DEV_KEY, "on");
+    versionTaps = 0;
+    showDevTab();
+    devUnlockStatus.textContent = t().devNowOn;
+    void renderDev();
+  } else if (left <= 3) {
+    devUnlockStatus.textContent = t().devTapsLeft(left);
+  }
+});
+
+async function renderDev(): Promise<void> {
+  renderDevLog();
+  devReminders.innerHTML = "";
+  const add = (text: string) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    devReminders.appendChild(li);
+  };
+  const when = (d: Date) =>
+    d.toLocaleString(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (isPhone) {
+    // What the phone has actually scheduled.
+    const scheduled = await pending().catch(() => []);
+    if (scheduled.length === 0) add(t().devNone);
+    for (const n of scheduled.slice(0, 15)) add(`${n.title ?? ""}${n.body ? ` — ${n.body.split("\n")[0]}` : ""}`);
+    if (scheduled.length > 15) add(t().devMore(scheduled.length - 15));
+  } else {
+    const now = new Date();
+    const upcoming = plannedReminders(now).filter((p) => p.at > now);
+    if (upcoming.length === 0) add(t().devNone);
+    for (const p of upcoming.slice(0, 15)) add(`${when(p.at)} · ${p.title}: ${p.events.map((e) => e.summary).join(", ")}`);
+    if (upcoming.length > 15) add(t().devMore(upcoming.length - 15));
+  }
+}
+
+function renderDevLog(): void {
+  devSyncLog.innerHTML = "";
+  if (syncLog.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = t().devNone;
+    devSyncLog.appendChild(li);
+  }
+  for (const entry of syncLog) {
+    const li = document.createElement("li");
+    li.textContent = `${formatTime(entry.at)} · ${entry.text}`;
+    devSyncLog.appendChild(li);
+  }
+}
+
+document.querySelector("#dev-test-reminder")!.addEventListener("click", async () => {
+  if (!(await ensureNotificationPermission())) {
+    devStatus.textContent = t().devNoPermission;
+    return;
+  }
+  if (isPhone) {
+    // In 10 s, so there's time to lock the phone and see it arrive.
+    const at = new Date(Date.now() + 10 * 1000);
+    sendNotification({ id: 9999, title: t().devTestTitle, body: t().devTestBody, schedule: Schedule.at(asPhoneLocalTime(at)) });
+    devStatus.textContent = t().devTestScheduled;
+  } else {
+    sendNotification({ title: t().devTestTitle, body: t().devTestBody });
+    devStatus.textContent = t().devTestSent;
+  }
+});
+
+document.querySelector("#dev-clear-notified")!.addEventListener("click", async () => {
+  config.notified_keys = [];
+  await saveConfig();
+  await updateReminders();
+  devStatus.textContent = t().devClearedNotified;
+  void renderDev();
+});
+
+document.querySelector("#dev-reset-updates")!.addEventListener("click", async () => {
+  config.updates.content_seen = {};
+  config.updates.content_courses = [];
+  await saveConfig();
+  devStatus.textContent = t().devUpdatesReset;
+  void syncUpdates();
+});
+
+document.querySelector("#dev-off")!.addEventListener("click", () => {
+  localStorage.removeItem(DEV_KEY);
+  showDevTab();
+  showSettingsSection("about");
+  devUnlockStatus.textContent = t().devNowOff;
+});
+
+showDevTab();
 
 // Settings → Sync: on/off for this device, the latest status, Sync now.
 
@@ -737,7 +897,7 @@ syncEnabledInput.addEventListener("change", async () => {
 syncNowButton.addEventListener("click", async () => {
   syncNowButton.disabled = true;
   syncSettingsStatus.textContent = t().deviceSyncing;
-  await syncDevices();
+  await syncDevices("manual");
   renderSyncSettings();
 });
 
