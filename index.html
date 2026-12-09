@@ -39,7 +39,7 @@
         <!-- Optional: filled into the university login page for you. Stored in
              the macOS Keychain when "Remember" is ticked. -->
         <div id="login-fields" class="login-fields">
-          <input id="login-username" type="text" autocomplete="username" data-i18n-placeholder="username" />
+          <input id="login-username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="username" />
           <input id="login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
           <label class="remember">
             <input id="login-remember" type="checkbox" checked />
@@ -210,7 +210,7 @@
                 </p>
                 <!-- Change login: replaces the one in the Keychain. -->
                 <form id="change-login-form" class="change-login" hidden>
-                  <input id="change-login-username" type="text" autocomplete="username" data-i18n-placeholder="username" />
+                  <input id="change-login-username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="username" />
                   <input id="change-login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
                   <div class="row">
                     <button type="submit" data-i18n="save"></button>
