@@ -706,6 +706,8 @@ async fn blackboard_download(
     base_url: String,
     course_id: String,
     course_name: String,
+    // The Blackboard folders the item is in, outermost first.
+    subfolders: Vec<String>,
     content_id: String,
 ) -> Result<Vec<String>, String> {
     use tauri_plugin_opener::OpenerExt;
@@ -765,6 +767,15 @@ async fn blackboard_download(
         .document_dir()
         .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
         .join(safe_file_name(&course_name));
+    // Mirrors the course's folders (at most 6 deep; names made safe, so none
+    // can climb out with "..").
+    let mut folder = folder;
+    for name in subfolders.iter().take(6) {
+        let name = safe_file_name(name);
+        if !name.is_empty() && name != "file" {
+            folder = folder.join(name);
+        }
+    }
     fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
 
     let mut saved = Vec::new();

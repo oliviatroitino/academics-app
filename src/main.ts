@@ -234,6 +234,9 @@ interface FeedItem {
   /** For "added" items: where its files are (an Ultra page's files are on
    *  its hidden body blocks, not on the page). */
   fileIds: string[];
+  /** For "added" items: the Blackboard folders it's in, outermost first, to
+   *  save its files in matching subfolders. */
+  folders: string[];
   kind: "announcement" | "newGrade" | "gradeChanged" | "added";
   course: Course | undefined;
   title: string;
@@ -2654,6 +2657,7 @@ function feedItems(filtered = true): FeedItem[] {
         id: `announcement|${a.id}`,
         contentId: null,
         fileIds: [],
+        folders: [],
         kind: "announcement",
         course,
         title: a.title,
@@ -2680,10 +2684,16 @@ function feedItems(filtered = true): FeedItem[] {
         entries.set(target.id, entry);
       }
       for (const { target, when, fileIds } of entries.values()) {
+        const folders: string[] = [];
+        for (let p = byId.get(target.parent_id ?? ""), hops = 0; p && hops < 20; hops++) {
+          if (p.title !== "ultraDocumentBody") folders.unshift(p.title);
+          p = byId.get(p.parent_id ?? "");
+        }
         items.push({
           id: `added|${target.id}`,
           contentId: target.id,
           fileIds: fileIds.includes(target.id) ? fileIds : [target.id, ...fileIds],
+          folders,
           kind: "added",
           course,
           title: target.title,
@@ -2699,6 +2709,7 @@ function feedItems(filtered = true): FeedItem[] {
       id: change.id,
       contentId: null,
       fileIds: [],
+      folders: [],
       kind: change.old === null ? "newGrade" : "gradeChanged",
       course: courseById(change.course_id),
       title:
@@ -2817,7 +2828,9 @@ async function download(item: FeedItem): Promise<void> {
         ...(await invoke<string[]>("blackboard_download", {
           baseUrl: blackboardBase(),
           courseId: course.id,
-          courseName: course.name,
+          // Your short name for the course, if you gave it one.
+          courseName: displayName(course),
+          subfolders: item.folders,
           contentId,
         })),
       );
