@@ -492,6 +492,10 @@ window.setInterval(() => {
   if (document.visibilityState === "visible") void syncDevices();
 }, DEVICE_SYNC_EVERY_SECONDS * 1000);
 window.addEventListener("focus", () => void syncDevices());
+// Phones don't send "focus" when you come back to the app: this covers them.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void syncDevices();
+});
 
 // --- Helpers -----------------------------------------------------------------
 
@@ -1072,7 +1076,10 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
     editButton.textContent = "✎";
     editButton.title = t().editItem;
     editButton.setAttribute("aria-label", t().editItem);
-    editButton.addEventListener("click", () => openItemDialog(own));
+    // Looked up on click: a sync may have swapped in a fresh copy since this row was drawn.
+    editButton.addEventListener("click", () =>
+      openItemDialog(config.own_items.find((i) => i.id === own.id) ?? own),
+    );
     right.appendChild(editButton);
   }
   right.appendChild(doneButton);
@@ -2393,12 +2400,18 @@ itemForm.addEventListener("submit", async (e) => {
     time,
     notes: itemNotes.value.trim(),
   };
-  if (editingItem) {
-    const moved = editingItem.date !== values.date || editingItem.time !== values.time;
-    Object.assign(editingItem, values);
+  // The saved copy, found again by id: a sync may have replaced the items
+  // while the form was open (it does every 30 s).
+  const editing = editingItem && config.own_items.find((i) => i.id === editingItem?.id);
+  if (editingItem && !editing) {
+    // Deleted on another device meanwhile: keep the edit as a new item.
+    config.own_items.push({ id: editingItem.id, ...values });
+  } else if (editing) {
+    const moved = editing.date !== values.date || editing.time !== values.time;
+    Object.assign(editing, values);
     // A new date may need new reminders.
     if (moved) {
-      const uid = `own|${editingItem.id}`;
+      const uid = `own|${editing.id}`;
       config.notified_keys = config.notified_keys.filter((k) => !k.startsWith(`${uid}|`));
     }
   } else {
