@@ -191,6 +191,21 @@ Each section is its own branch and PR.
       files already there are skipped; progress, Stop and Open folder.
 - [x] **Move "Sign out" into Settings** (Blackboard → Session), out of the
       main page.
+- [x] **One profile per account:** each person who signs in on a device has
+      their own calendar link, own items, Done marks, courses, Updates and
+      sync; the others' are kept apart and come back when they sign in again
+      (Settings → Blackboard → Other accounts, with Forget). Device settings
+      stay shared. Stored like before, not encrypted. Downloads go in a
+      folder per person (Academics/<username>/<course>). Developer → Start
+      this account fresh empties an account's data here and in its sync.
+- [ ] **Username fields don't auto-capitalize:** the sign-in screen's (and
+      Change login's) username starts with a capital letter by itself. Add
+      `autocapitalize="off" autocorrect="off" spellcheck="false"`.
+- **Known limit: passkeys.** A university login that asks for a passkey
+      ("Scan QR Code" / security key, a macOS/iOS sheet) can't work in the
+      app's sign-in window: Apple only offers passkeys to browsers and to apps
+      the website has linked (associated domains). Use the page's other
+      sign-in options (password, Authenticator notification).
 
 ## Back burner
 

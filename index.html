@@ -223,6 +223,16 @@
                 </div>
                 <p id="sign-out-status" class="hint"></p>
               </div>
+              <!-- Data of other people who signed in on this device, kept
+                   apart and brought back when they sign in again. -->
+              <div class="setting" id="other-accounts-setting" hidden>
+                <span class="setting-label" data-i18n="otherAccountsLabel"></span>
+                <span class="hint" data-i18n="otherAccountsHint"></span>
+                <p class="hint login-line">
+                  <span id="other-accounts-text"></span>
+                  <button id="other-accounts-forget" class="link-button" type="button" data-i18n="otherAccountsForget"></button>
+                </p>
+              </div>
               <label class="setting">
                 <span class="setting-label" data-i18n="checkEveryLabel"></span>
                 <span class="hint" data-i18n="checkEveryHint"></span>
@@ -360,6 +370,7 @@
                 <div class="row dev-buttons">
                   <button id="dev-clear-notified" type="button" data-i18n="devClearNotified"></button>
                   <button id="dev-reset-updates" type="button" data-i18n="devResetUpdates"></button>
+                  <button id="dev-start-fresh" type="button" data-i18n="devStartFresh"></button>
                 </div>
                 <p id="dev-status" class="hint"></p>
               </div>

@@ -16,6 +16,11 @@ const en = {
   calendarLink: "Calendar link",
   signOut: "Sign out",
   sessionLabel: "Session",
+  otherAccountsLabel: "Other accounts",
+  otherAccountsHint:
+    "Each person who signs in here has their own deadlines, items and marks. The others' are kept apart and come back when they sign in again.",
+  otherAccounts: (n: number) => `${n} other ${plural(n, "account", "accounts")} on this device.`,
+  otherAccountsForget: "Forget their data",
   sessionHint: "Signs this device out of Blackboard. Your saved login stays, so signing back in is one click.",
   languageLabel: "Language",
 
@@ -86,6 +91,9 @@ const en = {
   devResets: "Resets",
   devClearNotified: "Forget sent reminders",
   devResetUpdates: "Re-check new content",
+  devStartFresh: "Start this account fresh",
+  devStartFreshAsk:
+    "This empties this account's own items, Done marks, read marks, course names, colours and ticks, here and on its other devices, and keeps only what Blackboard has. It can't be undone.",
   devClearedNotified: "Done: reminders already sent may come again.",
   devUpdatesReset: "Done: new content is being checked again from scratch.",
   devTurnOff: "Turn off developer options",
@@ -328,6 +336,11 @@ const es: Strings = {
   calendarLink: "Enlace del calendario",
   signOut: "Cerrar sesión",
   sessionLabel: "Sesión",
+  otherAccountsLabel: "Otras cuentas",
+  otherAccountsHint:
+    "Cada persona que inicia sesión aquí tiene sus propias entregas, elementos y marcas. Las de los demás se guardan aparte y vuelven cuando inician sesión de nuevo.",
+  otherAccounts: (n) => `${n} ${plural(n, "otra cuenta", "otras cuentas")} en este dispositivo.`,
+  otherAccountsForget: "Olvidar sus datos",
   sessionHint: "Cierra la sesión de Blackboard en este dispositivo. Tu inicio de sesión guardado se queda, así que volver a entrar es un clic.",
   languageLabel: "Idioma",
 
@@ -398,6 +411,9 @@ const es: Strings = {
   devResets: "Reinicios",
   devClearNotified: "Olvidar avisos enviados",
   devResetUpdates: "Volver a buscar contenido nuevo",
+  devStartFresh: "Empezar esta cuenta de cero",
+  devStartFreshAsk:
+    "Esto vacía los elementos propios, marcas de hecho y de leído, nombres, colores y casillas de los cursos de esta cuenta, aquí y en sus otros dispositivos, y deja solo lo que tiene Blackboard. No se puede deshacer.",
   devClearedNotified: "Hecho: los avisos ya enviados pueden volver a llegar.",
   devUpdatesReset: "Hecho: se vuelve a buscar contenido nuevo desde cero.",
   devTurnOff: "Desactivar las opciones de desarrollo",
