@@ -81,9 +81,9 @@
 
         <!-- Side by side on wide windows, stacked on narrow ones. -->
         <div class="columns">
-          <section class="card">
+          <section class="card" data-card="upcoming">
             <div class="card-header">
-              <h2 data-i18n="upcoming"></h2>
+              <h2><button type="button" class="card-toggle" aria-expanded="true"><span data-i18n="upcoming"></span></button></h2>
               <button id="add-item-button" class="add-button" type="button" data-i18n="addItem" data-i18n-title="addItemHint"></button>
               <div class="view-switch" role="group" data-i18n-title="viewLabel">
                 <button type="button" data-view="list" data-i18n="viewList"></button>
@@ -101,11 +101,13 @@
           </section>
 
           <div class="column">
-            <section class="card" id="updates-card">
+            <section class="card" id="updates-card" data-card="updates">
               <div class="card-header">
                 <h2>
-                  <span data-i18n="updates"></span>
-                  <span id="updates-new" class="new-badge" hidden></span>
+                  <button type="button" class="card-toggle" aria-expanded="true">
+                    <span data-i18n="updates"></span>
+                    <span id="updates-new" class="new-badge" hidden></span>
+                  </button>
                 </h2>
                 <div class="sync-line">
                   <label class="toggle" data-i18n-title="addedTitle">
@@ -118,8 +120,13 @@
               <div id="updates-list" class="updates-list"></div>
             </section>
 
-            <section class="card">
-              <h2 data-i18n="courses"></h2>
+            <section class="card" data-card="courses">
+              <h2>
+                <button type="button" class="card-toggle" aria-expanded="true">
+                  <span data-i18n="courses"></span>
+                  <span id="courses-count" class="card-count"></span>
+                </button>
+              </h2>
               <p class="hint" data-i18n="coursesHint"></p>
               <p id="match-status" class="hint"></p>
               <div id="courses-list" class="courses-list"></div>
