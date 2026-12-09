@@ -339,6 +339,25 @@ body.in-settings #sign-in-gate {
   min-width: 0;
 }
 
+/* Download all files, under a course's name in Settings → Courses. */
+.course-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.course-download-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.course-download-status:empty {
+  display: none;
+}
+
 .course-original {
   margin: 0.15rem 0 0;
   font-size: 0.78rem;

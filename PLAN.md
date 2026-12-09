@@ -186,10 +186,11 @@ Each section is its own branch and PR.
       shows the name but not the email, and allows notarising.
 - [x] **Topic checklist per course:** tick off a course's topics as you study
       them, with the progress as a percentage next to the course name (synced).
-- [ ] **Download everything, per course** (Settings → Courses): one button per
-      course that downloads all its files available so far into the download
-      folder, sorted by Blackboard folder. For getting ahead, or for starting
-      the app mid-semester. Skip files already downloaded; show progress.
+- [x] **Download everything, per course** (Settings → Courses → Download all
+      files): everything the course has so far, sorted by Blackboard folder;
+      files already there are skipped; progress, Stop and Open folder.
+- [ ] **Move "Sign out" into Settings** (Blackboard section), out of the main
+      page.
 
 ## Back burner
 

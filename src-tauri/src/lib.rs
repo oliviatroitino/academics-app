@@ -693,6 +693,101 @@ fn embedded_files(body: &str, base: &Url) -> Vec<(String, Url)> {
     files
 }
 
+/// The folder a course's downloads go in: your chosen folder (Settings →
+/// General), else Downloads/Academics, then the course's name. Phones: the
+/// app's Documents folder (shown as "Academics" in the Files app).
+fn course_folder(app: &AppHandle, course_name: &str) -> Result<std::path::PathBuf, String> {
+    #[cfg(desktop)]
+    {
+        let chosen = load_config(app.clone())
+            .ok()
+            .and_then(|c| c.settings["download_folder"].as_str().map(std::path::PathBuf::from))
+            .filter(|p| p.is_absolute());
+        let root = match chosen {
+            // Not recreated if it's gone (a renamed folder, an unplugged drive).
+            Some(dir) if !dir.is_dir() => return Err("FOLDER_MISSING".into()),
+            Some(dir) => dir,
+            None => app
+                .path()
+                .download_dir()
+                .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
+                .join("Academics"),
+        };
+        Ok(root.join(safe_file_name(course_name)))
+    }
+    #[cfg(mobile)]
+    {
+        Ok(app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
+            .join(safe_file_name(course_name)))
+    }
+}
+
+/// Everything in a course's content, folders included (for "Download everything").
+#[tauri::command]
+async fn blackboard_course_contents(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+) -> Result<Vec<NewContent>, String> {
+    if !valid_id(&course_id) {
+        return Err("unexpected id".into());
+    }
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let client = reqwest::Client::new();
+    let items = get_all_pages(
+        &client,
+        &base,
+        &cookie,
+        &format!(
+            "/learn/api/public/v1/courses/{course_id}/contents?recursive=true&fields=id,title,created,modified,parentId,contentHandler.id"
+        ),
+    )
+    .await?;
+    Ok(items
+        .iter()
+        .filter_map(|c| {
+            Some(NewContent {
+                id: c["id"].as_str()?.to_string(),
+                title: c["title"].as_str()?.trim().to_string(),
+                created: c["created"].as_str().map(str::to_string),
+                modified: c["modified"].as_str().map(str::to_string),
+                parent_id: c["parentId"].as_str().map(str::to_string),
+                folder: c["contentHandler"]["id"].as_str() == Some("resource/x-bb-folder"),
+            })
+        })
+        .collect())
+}
+
+/// Opens a course's download folder (Finder / Explorer; phones: Files).
+#[tauri::command]
+fn blackboard_show_course_folder(app: AppHandle, course_name: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let folder = course_folder(&app, &course_name)?;
+    if !folder.is_dir() {
+        return Err("nothing downloaded yet".into());
+    }
+    #[cfg(desktop)]
+    {
+        app.opener()
+            .open_path(folder.to_string_lossy(), None::<&str>)
+            .map_err(|e| format!("couldn't open the folder: {e}"))
+    }
+    #[cfg(mobile)]
+    {
+        let link = Url::from_file_path(&folder)
+            .map_err(|_| "couldn't open the folder".to_string())?
+            .as_str()
+            .replacen("file://", "shareddocuments://", 1);
+        app.opener()
+            .open_url(link, None::<&str>)
+            .map_err(|e| format!("couldn't open the folder: {e}"))
+    }
+}
+
 /// Downloads the files attached to one content item (or, failing that, the
 /// files embedded in its text) into
 /// Downloads/Academics/<course>/, then opens the file (one) or shows it in
@@ -709,7 +804,11 @@ async fn blackboard_download(
     // The Blackboard folders the item is in, outermost first.
     subfolders: Vec<String>,
     content_id: String,
+    // Part of "Download everything": files already there are skipped, and
+    // nothing is opened afterwards.
+    bulk: Option<bool>,
 ) -> Result<Vec<String>, String> {
+    let bulk = bulk.unwrap_or(false);
     use tauri_plugin_opener::OpenerExt;
     if !valid_id(&course_id) || !valid_id(&content_id) {
         return Err("unexpected id".into());
@@ -753,31 +852,7 @@ async fn blackboard_download(
         }
     }
 
-    // Your chosen folder (Settings → Blackboard), else Downloads/Academics.
-    #[cfg(desktop)]
-    let chosen = load_config(app.clone())
-        .ok()
-        .and_then(|c| c.settings["download_folder"].as_str().map(std::path::PathBuf::from))
-        .filter(|p| p.is_absolute());
-    #[cfg(desktop)]
-    let folder = match chosen {
-        // Not recreated if it's gone (a renamed folder, an unplugged drive).
-        Some(dir) if !dir.is_dir() => return Err("FOLDER_MISSING".into()),
-        Some(dir) => dir,
-        None => app
-            .path()
-            .download_dir()
-            .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
-            .join("Academics"),
-    }
-    .join(safe_file_name(&course_name));
-    // Already shown as "Academics" in the Files app: no extra folder level.
-    #[cfg(mobile)]
-    let folder = app
-        .path()
-        .document_dir()
-        .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
-        .join(safe_file_name(&course_name));
+    let folder = course_folder(&app, &course_name)?;
     // Mirrors the course's folders (at most 6 deep; names made safe, so none
     // can climb out with "..").
     let mut folder = folder;
@@ -787,10 +862,16 @@ async fn blackboard_download(
             folder = folder.join(name);
         }
     }
-    fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
+    if !files.is_empty() {
+        fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
+    }
 
     let mut saved = Vec::new();
     for (name, url) in files {
+        let path = folder.join(&name);
+        if bulk && path.exists() {
+            continue; // downloaded before
+        }
         // reqwest drops the Cookie header if Blackboard redirects to another site.
         let response = client
             .get(url)
@@ -818,11 +899,13 @@ async fn blackboard_download(
             .bytes()
             .await
             .map_err(|e| format!("download failed: {e}"))?;
-        let path = folder.join(&name);
         fs::write(&path, &bytes).map_err(|e| format!("couldn't save {name}: {e}"))?;
         saved.push(path);
     }
 
+    if bulk {
+        return Ok(saved.iter().map(|p| p.to_string_lossy().into_owned()).collect());
+    }
     #[cfg(mobile)]
     if let Some(first) = saved.first() {
         // The Files app's own link opens the file (one) or its folder (several).
@@ -1894,6 +1977,8 @@ pub fn run() {
             forget_login,
             blackboard_close_sign_in,
             blackboard_sign_in_is_open,
+            blackboard_course_contents,
+            blackboard_show_course_folder,
             set_tray_labels
         ])
         .build(tauri::generate_context!())

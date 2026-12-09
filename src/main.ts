@@ -1077,6 +1077,148 @@ function renderSettingsCourses(): void {
   }
 }
 
+// Settings → Courses → Download all files: everything the course has on
+// Blackboard so far, into its download folder, sorted by Blackboard folder.
+// Files already there are skipped, so running it again only fetches new ones.
+
+interface DownloadAllState {
+  running: boolean;
+  stopping: boolean;
+  done: number;
+  total: number;
+  saved: number;
+  failed: number;
+  error: string | null;
+}
+
+const downloadAllStates = new Map<string, DownloadAllState>();
+/** The live parts of each course's row, updated without redrawing the list. */
+const downloadAllViews = new Map<string, { button: HTMLButtonElement; open: HTMLButtonElement; status: HTMLSpanElement }>();
+
+function renderDownloadAll(course: Course): HTMLDivElement {
+  const box = document.createElement("div");
+  box.className = "course-download";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "link-button";
+  button.addEventListener("click", () => {
+    const state = downloadAllStates.get(course.id);
+    if (state?.running) {
+      state.stopping = true;
+      showDownloadAll(course.id);
+    } else {
+      void downloadEverything(course);
+    }
+  });
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "link-button";
+  open.textContent = t().downloadAllOpen;
+  open.addEventListener("click", async () => {
+    try {
+      await invoke("blackboard_show_course_folder", { courseName: displayName(course) });
+    } catch (err) {
+      const state = downloadAllStates.get(course.id);
+      if (state) state.error = String(err);
+      showDownloadAll(course.id);
+    }
+  });
+  const status = document.createElement("span");
+  status.className = "hint course-download-status";
+  box.append(button, open, status);
+  downloadAllViews.set(course.id, { button, open, status });
+  showDownloadAll(course.id);
+  return box;
+}
+
+function showDownloadAll(courseId: string): void {
+  const view = downloadAllViews.get(courseId);
+  if (!view) return;
+  const state = downloadAllStates.get(courseId);
+  view.button.textContent = state?.running ? t().downloadAllStop : t().downloadAll;
+  view.button.disabled = state?.stopping ?? false;
+  view.open.hidden = !state || state.running;
+  let text = "";
+  if (state?.error) text = state.error;
+  else if (state?.running && state.total === 0) text = t().downloadAllListing;
+  else if (state?.running) text = t().downloadAllProgress(state.done, state.total, state.saved);
+  else if (state) {
+    text = state.saved === 0 ? t().downloadAllNothingNew : t().downloadAllSaved(state.saved);
+    if (state.failed > 0) text += ` ${t().downloadAllFailed(state.failed)}`;
+    if (state.done < state.total) text += ` ${t().downloadAllStopped}`;
+  }
+  view.status.textContent = text;
+}
+
+/** The Blackboard folders an item is in, outermost first. An Ultra page's
+ *  hidden body blocks ("ultraDocumentBody") count as the page itself. */
+function folderChain(item: NewContent, byId: Map<string, NewContent>): string[] {
+  const folders: string[] = [];
+  let parent = byId.get(item.parent_id ?? "");
+  if (item.title === "ultraDocumentBody") parent = byId.get(parent?.parent_id ?? "");
+  for (let hops = 0; parent && hops < 20; hops++) {
+    if (parent.title !== "ultraDocumentBody") folders.unshift(parent.title);
+    parent = byId.get(parent.parent_id ?? "");
+  }
+  return folders;
+}
+
+async function downloadEverything(course: Course): Promise<void> {
+  const state: DownloadAllState = {
+    running: true,
+    stopping: false,
+    done: 0,
+    total: 0,
+    saved: 0,
+    failed: 0,
+    error: null,
+  };
+  downloadAllStates.set(course.id, state);
+  showDownloadAll(course.id);
+  try {
+    const contents = await invoke<NewContent[]>("blackboard_course_contents", {
+      baseUrl: blackboardBase(),
+      courseId: course.id,
+    });
+    const byId = new Map(contents.map((c) => [c.id, c]));
+    const queue = contents.filter((c) => !c.folder);
+    state.total = queue.length;
+    showDownloadAll(course.id);
+    // Three at a time, like the course details.
+    const worker = async () => {
+      for (let item = queue.shift(); item && !state.stopping; item = queue.shift()) {
+        try {
+          const saved = await invoke<string[]>("blackboard_download", {
+            baseUrl: blackboardBase(),
+            courseId: course.id,
+            courseName: displayName(course),
+            subfolders: folderChain(item, byId),
+            contentId: item.id,
+            bulk: true,
+          });
+          state.saved += saved.length;
+        } catch (err) {
+          const code = String(err);
+          if (code === "NOT_SIGNED_IN" || code === "FOLDER_MISSING") {
+            state.error = code === "FOLDER_MISSING" ? t().downloadFolderMissing : t().sessionEnded;
+            state.stopping = true;
+          } else {
+            state.failed++;
+          }
+        }
+        state.done++;
+        showDownloadAll(course.id);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  } catch (err) {
+    state.error = String(err) === "NOT_SIGNED_IN" ? t().sessionEnded : t().downloadAllCouldntList(String(err));
+  }
+  state.running = false;
+  state.stopping = false;
+  showDownloadAll(course.id);
+}
+
 function renderCourseSetting(course: Course): HTMLDivElement {
   const row = document.createElement("div");
   row.className = "course-setting";
@@ -1122,6 +1264,7 @@ function renderCourseSetting(course: Course): HTMLDivElement {
     original.textContent = t().onBlackboardAs(course.name);
     main.appendChild(original);
   }
+  main.appendChild(renderDownloadAll(course));
 
   const toggle = document.createElement("label");
   toggle.className = "switch";
