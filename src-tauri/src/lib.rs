@@ -1464,9 +1464,32 @@ fn ask_to_fill(app: &AppHandle, window_label: &str) {
     });
 }
 
+/// JavaScript for every sign-in page: links and buttons that would open a new
+/// tab or window (portals like "go to Blackboard" buttons) open in this one
+/// instead, so the sign-in can carry on to Blackboard.
+const SAME_WINDOW_SCRIPT: &str = r#"(function () {
+  if (window.__academicsSameWindow) return;
+  window.__academicsSameWindow = true;
+  window.open = function (url) {
+    if (url) location.href = String(url);
+    return null;
+  };
+  document.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el.tagName !== "A") el = el.parentElement;
+    if (el && el.target && el.target !== "_self" && el.href) {
+      e.preventDefault();
+      location.href = el.href;
+    }
+  }, true);
+})();"#;
+
 /// After a page of a sign-in loads: fills the login in if the site is allowed;
 /// else, if there's a login to fill, watches for a login form to ask about.
 fn fill_or_probe(window: &tauri::Webview, url: &Url, blackboard_host: &str) {
+    if url.scheme() == "https" {
+        let _ = window.eval(SAME_WINDOW_SCRIPT);
+    }
     let app = window.app_handle();
     let allowed = {
         let state = app.state::<SignInPages>();
