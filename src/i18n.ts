@@ -36,6 +36,7 @@ const en = {
   loginSaved: "Login saved. It's used from your next sign-in.",
   settingsCourses: "Courses",
   settingsReminders: "Reminders",
+  rowDetailsHint: "Tap for the course and notes",
   remindersHint:
     "Same on all your devices. Phones remind you even when the app is closed; computers while it's running (it stays in the menu bar).",
   remindDayBefore: "The day before",
@@ -258,6 +259,7 @@ const es: Strings = {
   loginSaved: "Guardado. Se usará la próxima vez que inicies sesión.",
   settingsCourses: "Asignaturas",
   settingsReminders: "Avisos",
+  rowDetailsHint: "Toca para ver la asignatura y las notas",
   remindersHint:
     "Igual en todos tus dispositivos. El teléfono avisa aunque la app esté cerrada; el ordenador, mientras la app está abierta (se queda en la barra de menús).",
   remindDayBefore: "El día anterior",

@@ -119,6 +119,9 @@ h1 {
 /* Upcoming and Courses side by side on wide windows. */
 .columns {
   display: grid;
+  /* minmax(0, …): a column may shrink below its longest line (one-line rows
+     cut with "…" would otherwise widen the page past the screen). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
 }
@@ -270,7 +273,7 @@ body.in-settings #sign-in-gate {
 @media (max-width: 600px) {
   /* Phones: sections as tabs across the top. */
   .settings-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
   }
 
@@ -300,7 +303,7 @@ body.in-settings #sign-in-gate {
 
 .course-setting {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.4rem 0.75rem;
   padding: 0.55rem 0;
@@ -1195,6 +1198,37 @@ button:hover {
   font-weight: 700;
 }
 
+/* One-line rows until tapped: title cut with "…", date and Done on the right. */
+.assignment {
+  cursor: pointer;
+}
+
+.assignment .left {
+  flex: 1 1 auto;
+}
+
+.assignment.compact {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+.assignment.compact .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assignment.compact .course,
+.assignment.compact .notes,
+.assignment.compact .edit-button {
+  display: none;
+}
+
+.assignment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .assignment .notes {
   color: var(--muted);
   font-size: 0.8rem;
@@ -1489,6 +1523,23 @@ html.phone .assignment .edit-button {
 
   .assignment .right .due {
     margin-right: auto;
+  }
+
+  /* One-line rows stay on one line on phones too. */
+  .assignment.compact {
+    flex-wrap: nowrap;
+  }
+
+  .assignment.compact .left {
+    flex: 1 1 auto;
+  }
+
+  .assignment.compact .right {
+    flex: none;
+  }
+
+  .assignment.compact .right .due {
+    margin-right: 0;
   }
 
   /* Month view: coloured dots instead of titles; tap a day for the list. */

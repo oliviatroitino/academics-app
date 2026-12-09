@@ -1548,10 +1548,37 @@ function formatDue(event: CalendarEvent, group: Group | null): string {
 // --- Dashboard ---------------------------------------------------------------
 
 /** `group` is null for rows in "Past deadlines". */
+/** Deadlines whose row is opened up (course, notes, ✎); the rest are one line. */
+const expandedRows = new Set<string>();
+
 function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDivElement {
   const done = isDone(event);
   const row = document.createElement("div");
   row.className = "assignment";
+  // One line (title cut with "…", date and Done on the right) until tapped;
+  // tapping opens the course line, notes and ✎, and tapping again closes it.
+  const expanded = expandedRows.has(event.uid);
+  row.classList.toggle("compact", !expanded);
+  row.tabIndex = 0;
+  row.setAttribute("aria-expanded", String(expanded));
+  row.title = expanded ? "" : t().rowDetailsHint;
+  const toggleRow = () => {
+    const open = !expandedRows.has(event.uid);
+    if (open) expandedRows.add(event.uid);
+    else expandedRows.delete(event.uid);
+    row.classList.toggle("compact", !open);
+    row.setAttribute("aria-expanded", String(open));
+    row.title = open ? "" : t().rowDetailsHint;
+  };
+  row.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("button, a, input")) return;
+    toggleRow();
+  });
+  row.addEventListener("keydown", (e) => {
+    if (e.target !== row || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    toggleRow();
+  });
   if (done) row.classList.add("done");
   else if (group === "overdue") row.classList.add("overdue");
   else if (group === "today") row.classList.add("today");
