@@ -32,6 +32,7 @@ chacha20poly1305 = "0.10"
 sha2 = "0.10"
 base64 = "0.22"
 hex = "0.4"
+tauri-plugin-dialog = "2"
 
 
 # Desktop only (Mac, Windows, Linux): start at login, and one running copy at a time.

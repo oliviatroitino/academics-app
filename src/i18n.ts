@@ -125,6 +125,11 @@ const en = {
   hiddenDeadlines: (n: number) =>
     `${n} ${plural(n, "deadline", "deadlines")} hidden from courses you turned off`,
   checkEveryLabel: "Check Blackboard for new deadlines and news",
+  downloadFolderLabel: "Save files in",
+  downloadFolderHint: "Files you download from Updates go here, sorted by course. On this computer only.",
+  downloadFolderChoose: "Choose folder…",
+  downloadFolderDefault: "Use the default",
+  downloadFolderMissing: "The folder for downloads isn't there any more: choose another in Settings → General.",
   checkEveryHint: "Only on this device. It always checks once when the app opens.",
   checkOnOpen: "When I open the app",
   check15: "Every 15 minutes",
@@ -407,6 +412,11 @@ const es: Strings = {
   hiddenDeadlines: (n) =>
     `${n} ${plural(n, "entrega oculta", "entregas ocultas")} de asignaturas desactivadas`,
   checkEveryLabel: "Buscar entregas y novedades en Blackboard",
+  downloadFolderLabel: "Guardar archivos en",
+  downloadFolderHint: "Los archivos que descargas desde Novedades van aquí, ordenados por asignatura. Solo en este ordenador.",
+  downloadFolderChoose: "Elegir carpeta…",
+  downloadFolderDefault: "Usar la predeterminada",
+  downloadFolderMissing: "La carpeta de descargas ya no existe: elige otra en Ajustes → General.",
   checkEveryHint: "Solo en este dispositivo. Siempre mira una vez al abrir la app.",
   checkOnOpen: "Al abrir la app",
   check15: "Cada 15 minutos",

@@ -433,6 +433,12 @@ input[type="text"].time-input {
   font-size: 0.9rem;
 }
 
+.folder-path {
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 /* Settings → About and Developer */
 .about-name {
   font-size: 1.3rem;
