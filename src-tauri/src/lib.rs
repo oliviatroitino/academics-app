@@ -1673,7 +1673,6 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 // --- Notification banners while the app is in front (macOS) ----------------------
 //
 // macOS asks an app's notification "delegate" whether to show a banner when the
@@ -1713,6 +1712,7 @@ mod front_banners {
     }
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "macos")]
     front_banners::enable();
