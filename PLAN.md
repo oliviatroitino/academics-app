@@ -189,8 +189,8 @@ Each section is its own branch and PR.
 - [x] **Download everything, per course** (Settings → Courses → Download all
       files): everything the course has so far, sorted by Blackboard folder;
       files already there are skipped; progress, Stop and Open folder.
-- [ ] **Move "Sign out" into Settings** (Blackboard section), out of the main
-      page.
+- [x] **Move "Sign out" into Settings** (Blackboard → Session), out of the
+      main page.
 
 ## Back burner
 
