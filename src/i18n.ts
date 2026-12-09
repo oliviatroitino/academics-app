@@ -217,6 +217,7 @@ const en = {
   calendarOnlyHint:
     "If your university's login doesn't work in the app (for example, it only takes a passkey), you can still see your deadlines and get reminders. In Blackboard: Calendario > Ajustes del calendario > the “…” menu > Compartir calendario, and paste the link here. Updates, course names, downloads and sync need signing in.",
   calendarOnlyContinue: "Continue",
+  settingsLockedHint: "Sign in to see the rest of the settings.",
   calendarOnlyChecking: "Checking the link…",
   calendarOnlyNotCalendar: "That doesn't look like a calendar link. Copy it again from Compartir calendario.",
   calendarOnlyFailed: (err: string) => `Couldn't open that link: ${err}`,
@@ -552,6 +553,7 @@ const es: Strings = {
   calendarOnlyHint:
     "Si el inicio de sesión de tu universidad no funciona en la app (por ejemplo, solo acepta una llave de acceso), puedes ver tus entregas y recibir recordatorios igualmente. En Blackboard: Calendario > Ajustes del calendario > menú “…” > Compartir calendario, y pega aquí el enlace. Las novedades, los nombres de los cursos, las descargas y la sincronización necesitan iniciar sesión.",
   calendarOnlyContinue: "Continuar",
+  settingsLockedHint: "Inicia sesión para ver el resto de los ajustes.",
   calendarOnlyChecking: "Comprobando el enlace…",
   calendarOnlyNotCalendar: "Eso no parece un enlace de calendario. Cópialo otra vez desde Compartir calendario.",
   calendarOnlyFailed: (err) => `No se pudo abrir ese enlace: ${err}`,
