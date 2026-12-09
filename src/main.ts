@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { downloadDir, join } from "@tauri-apps/api/path";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
@@ -91,6 +91,54 @@ interface AppConfig {
   sync: { doc: SyncDoc; version: number } | null;
   /** The Settings page's choices (see Settings). */
   settings: Settings;
+  /** Whose data this is: "<Blackboard site>|<user id>" (see switchAccount). */
+  account: string | null;
+  /** That person's Blackboard username (their downloads folder's name). */
+  account_name: string | null;
+  /** Other accounts' data on this device, put away while someone else uses
+   *  the app. */
+  profiles: Record<string, Profile>;
+}
+
+/** One person's data. Everything else in AppConfig belongs to the device
+ *  (language, appearance, download folder, the Blackboard address…). */
+type Profile = Pick<
+  AppConfig,
+  | "ics_url"
+  | "courses"
+  | "done_event_ids"
+  | "hidden_course_ids"
+  | "shown_course_ids"
+  | "notified_keys"
+  | "updates"
+  | "own_items"
+  | "sync"
+>;
+
+const PROFILE_FIELDS = [
+  "ics_url",
+  "courses",
+  "done_event_ids",
+  "hidden_course_ids",
+  "shown_course_ids",
+  "notified_keys",
+  "updates",
+  "own_items",
+  "sync",
+] as const satisfies readonly (keyof Profile)[];
+
+function emptyProfile(): Profile {
+  return {
+    ics_url: null,
+    courses: [],
+    done_event_ids: [],
+    hidden_course_ids: [],
+    shown_course_ids: [],
+    notified_keys: [],
+    updates: emptyUpdatesState(),
+    own_items: [],
+    sync: null,
+  };
 }
 
 /** How often to check Blackboard for new deadlines and news. */
@@ -313,6 +361,9 @@ let config: AppConfig = {
   settings: defaultSettings(),
   own_items: [],
   sync: null,
+  account: null,
+  account_name: null,
+  profiles: {},
 };
 /** Deadlines from the Blackboard calendar feed. */
 let feedEvents: CalendarEvent[] = [];
@@ -421,6 +472,20 @@ const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button"
 const signInStatus = document.querySelector<HTMLParagraphElement>("#sign-in-status")!;
 const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
 const signOutStatus = document.querySelector<HTMLParagraphElement>("#sign-out-status")!;
+const otherAccountsSetting = document.querySelector<HTMLDivElement>("#other-accounts-setting")!;
+const otherAccountsText = document.querySelector<HTMLSpanElement>("#other-accounts-text")!;
+
+function renderOtherAccounts(): void {
+  const n = otherAccountsCount();
+  otherAccountsSetting.hidden = n === 0;
+  otherAccountsText.textContent = t().otherAccounts(n);
+}
+
+document.querySelector("#other-accounts-forget")!.addEventListener("click", async () => {
+  config.profiles = {};
+  await saveConfig();
+  renderOtherAccounts();
+});
 const languageSelect = document.querySelector<HTMLSelectElement>("#language-select")!;
 const loginFields = document.querySelector<HTMLDivElement>("#login-fields")!;
 const loginUsername = document.querySelector<HTMLInputElement>("#login-username")!;
@@ -472,6 +537,9 @@ async function loadConfig(): Promise<void> {
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
   config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
+  config.account ??= null;
+  config.account_name ??= null;
+  if (!config.profiles || typeof config.profiles !== "object") config.profiles = {};
   if (!["system", "light", "dark"].includes(config.settings.appearance)) config.settings.appearance = "system";
   applyAppearance(config.settings.appearance);
   // Set up before the address had to be typed in: that was UCJC's.
@@ -802,6 +870,7 @@ function fillSettings(): void {
   renderSyncSettings();
   void renderAbout();
   if (devUnlocked()) void renderDev();
+  renderOtherAccounts();
   void renderDownloadFolder();
   for (const input of appearanceInputs) input.checked = input.value === config.settings.appearance;
   renderLoginPages();
@@ -946,6 +1015,39 @@ document.querySelector("#dev-reset-updates")!.addEventListener("click", async ()
   await saveConfig();
   devStatus.textContent = t().devUpdatesReset;
   void syncUpdates();
+});
+
+// Empties the signed-in account's data here and its synced copy (for data
+// another account's left in it), then reloads with only what Blackboard has.
+document.querySelector("#dev-start-fresh")!.addEventListener("click", async () => {
+  const yes = await ask(t().devStartFreshAsk, { title: t().devStartFresh, kind: "warning" });
+  if (!yes) return;
+  let sync: AppConfig["sync"] = null;
+  if (deviceSyncReady) {
+    try {
+      const pulled = await invoke<SyncPulled | null>("sync_pull");
+      const doc = emptyDoc();
+      const version = await invoke<number>("sync_push", {
+        data: JSON.stringify(doc),
+        baseVersion: pulled?.version ?? 0,
+        rekey: false,
+      });
+      sync = { doc, version };
+    } catch (err) {
+      devStatus.textContent = String(err);
+      return;
+    }
+  }
+  stopDeviceSync(false);
+  Object.assign(config, emptyProfile());
+  config.sync = sync;
+  applyingSync = true;
+  try {
+    await saveConfig();
+  } finally {
+    applyingSync = false;
+  }
+  location.reload();
 });
 
 document.querySelector("#dev-off")!.addEventListener("click", () => {
@@ -1607,7 +1709,69 @@ function showGate(message: string): void {
 }
 
 /** Hides the sign-in screen and loads everything. */
-function enterApp(): void {
+/** Shows the app for whoever is signed in: if that's not the person whose
+ *  data is loaded, switches to theirs first (switchAccount reloads the page). */
+async function enterApp(): Promise<void> {
+  if (await switchAccount()) return;
+  showApp();
+}
+
+/** Puts the loaded data away under its owner and loads the signed-in
+ *  person's (empty the first time), then reloads so nothing of the previous
+ *  person stays in memory. True if it switched. The first sign-in after
+ *  updating claims the data already here. */
+async function switchAccount(): Promise<boolean> {
+  const site = blackboardBase();
+  const user = await invoke<{ id: string; user_name: string | null } | null>("blackboard_user_id", {
+    baseUrl: site,
+  }).catch(() => null);
+  if (!user) return false;
+  const key = `${site}|${user.id}`;
+  if (config.account === key) {
+    if (!config.account_name && user.user_name) {
+      config.account_name = user.user_name;
+      await saveConfig();
+    }
+    return false;
+  }
+  if (config.account === null) {
+    // The data already here is this person's, and so are the downloads.
+    config.account = key;
+    config.account_name = user.user_name;
+    if (user.user_name) {
+      await invoke("downloads_move_to_user_folder", {
+        user: user.user_name,
+        courseNames: config.courses.map(displayName),
+      }).catch(() => undefined);
+    }
+    await saveConfig();
+    return false;
+  }
+  const current = {} as Record<string, unknown>;
+  for (const field of PROFILE_FIELDS) current[field] = config[field];
+  config.profiles[config.account] = current as Profile;
+  const next = config.profiles[key] ?? emptyProfile();
+  delete config.profiles[key];
+  Object.assign(config, next);
+  config.account = key;
+  config.account_name = user.user_name;
+  stopDeviceSync(false);
+  applyingSync = true; // no sync of the half-switched data
+  try {
+    await saveConfig();
+  } finally {
+    applyingSync = false;
+  }
+  location.reload();
+  return true;
+}
+
+/** Other accounts with data put away on this device. */
+function otherAccountsCount(): number {
+  return Object.keys(config.profiles).length;
+}
+
+function showApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
   renderAll();

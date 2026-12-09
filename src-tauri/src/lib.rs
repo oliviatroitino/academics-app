@@ -104,6 +104,18 @@ pub struct AppConfig {
     /// main.ts); Rust only stores it.
     #[serde(default)]
     pub settings: Value,
+    /// Whose data the fields above are: "<Blackboard site>|<user id>", set
+    /// when someone signs in. None until the first sign-in after updating.
+    #[serde(default)]
+    pub account: Option<String>,
+    /// That person's Blackboard username: their downloads go in a folder
+    /// named after it.
+    #[serde(default)]
+    pub account_name: Option<String>,
+    /// Other accounts' data on this device, put away while someone else uses
+    /// the app (account key → their fields). Shape owned by the frontend.
+    #[serde(default)]
+    pub profiles: Value,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -324,6 +336,31 @@ async fn blackboard_courses(
         });
     }
     Ok(courses)
+}
+
+#[derive(Debug, Serialize)]
+pub struct BlackboardUser {
+    pub id: String,
+    pub user_name: Option<String>,
+}
+
+/// Who is signed in to Blackboard, or None if nobody is.
+#[tauri::command]
+async fn blackboard_user_id(app: AppHandle, base_url: String) -> Result<Option<BlackboardUser>, String> {
+    let base = parse_base_url(&base_url)?;
+    let cookie = match cookie_header(&app, &base) {
+        Ok(cookie) => cookie,
+        Err(e) if e == NOT_SIGNED_IN => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    match get_json(&reqwest::Client::new(), &base, &cookie, "/learn/api/public/v1/users/me?fields=id,userName").await {
+        Ok(me) => Ok(me["id"].as_str().map(|id| BlackboardUser {
+            id: id.to_string(),
+            user_name: me["userName"].as_str().map(str::to_string),
+        })),
+        Err(e) if e == NOT_SIGNED_IN => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Whether the app currently has a working Blackboard session.
@@ -697,6 +734,43 @@ fn embedded_files(body: &str, base: &Url) -> Vec<(String, Url)> {
 /// General), else Downloads/Academics, then the course's name. Phones: the
 /// app's Documents folder (shown as "Academics" in the Files app).
 fn course_folder(app: &AppHandle, course_name: &str) -> Result<std::path::PathBuf, String> {
+    let root = downloads_root(app)?;
+    let user = load_config(app.clone()).ok().and_then(|c| c.account_name).filter(|n| !n.trim().is_empty());
+    Ok(match user {
+        Some(user) => root.join(safe_file_name(&user)).join(safe_file_name(course_name)),
+        None => root.join(safe_file_name(course_name)),
+    })
+}
+
+/// Moves course folders downloaded before downloads had a per-person folder
+/// into `user`'s, once (a folder already there is left alone). Returns how
+/// many it moved.
+#[tauri::command]
+fn downloads_move_to_user_folder(app: AppHandle, user: String, course_names: Vec<String>) -> Result<u32, String> {
+    if user.trim().is_empty() {
+        return Ok(0);
+    }
+    let root = match downloads_root(&app) {
+        Ok(root) => root,
+        Err(_) => return Ok(0),
+    };
+    let target = root.join(safe_file_name(&user));
+    let mut moved = 0;
+    for name in course_names {
+        let from = root.join(safe_file_name(&name));
+        let to = target.join(safe_file_name(&name));
+        if from.is_dir() && !to.exists() {
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+            if std::fs::rename(&from, &to).is_ok() {
+                moved += 1;
+            }
+        }
+    }
+    Ok(moved)
+}
+
+/// Where downloads go, before the person's and the course's folders.
+fn downloads_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     #[cfg(desktop)]
     {
         let chosen = load_config(app.clone())
@@ -713,15 +787,13 @@ fn course_folder(app: &AppHandle, course_name: &str) -> Result<std::path::PathBu
                 .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
                 .join("Academics"),
         };
-        Ok(root.join(safe_file_name(course_name)))
+        Ok(root)
     }
     #[cfg(mobile)]
     {
-        Ok(app
-            .path()
+        app.path()
             .document_dir()
-            .map_err(|e| format!("couldn't find the Documents folder: {e}"))?
-            .join(safe_file_name(course_name)))
+            .map_err(|e| format!("couldn't find the Documents folder: {e}"))
     }
 }
 
@@ -2061,6 +2133,8 @@ pub fn run() {
             blackboard_open_course,
             blackboard_open_content,
             blackboard_check_session,
+            blackboard_user_id,
+            downloads_move_to_user_folder,
             blackboard_sign_out,
             blackboard_open_sign_in,
             blackboard_sign_in_direct,
