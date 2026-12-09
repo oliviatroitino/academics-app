@@ -91,6 +91,11 @@ export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
   };
 }
 
+/** A setting's "nothing set" value: null, or an empty list. */
+function isEmptyPref(value: unknown): boolean {
+  return value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+}
+
 /** Records what changed on this device since `doc` was last applied. */
 export function captureLocal(doc: SyncDoc, local: Syncable, now = Date.now()): SyncDoc {
   const next: SyncDoc = structuredClone(doc);
@@ -137,7 +142,11 @@ export function captureLocal(doc: SyncDoc, local: Syncable, now = Date.now()): S
   next.prefs ??= {};
   for (const [name, value] of Object.entries(local.prefs)) {
     if (JSON.stringify(next.prefs[name]?.value) !== JSON.stringify(value)) {
-      next.prefs[name] = { value, at: now };
+      // A setting this device has never synced that is still empty (a new
+      // version's default: no topics ticked, no name) counts as the oldest,
+      // so a value another device already set always wins over it.
+      const neverSynced = !(name in next.prefs);
+      next.prefs[name] = { value, at: neverSynced && isEmptyPref(value) ? 0 : now };
     }
   }
 
