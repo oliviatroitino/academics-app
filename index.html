@@ -126,6 +126,7 @@
             <button type="button" role="tab" data-section="general" data-i18n="settingsGeneral"></button>
             <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard"></button>
             <button type="button" role="tab" data-section="courses" data-i18n="settingsCourses"></button>
+            <button type="button" role="tab" data-section="reminders" data-i18n="settingsReminders"></button>
           </nav>
           <div class="settings-panels">
             <section class="card settings-panel" data-panel="general" role="tabpanel">
@@ -206,6 +207,50 @@
             <section class="card settings-panel" data-panel="courses" role="tabpanel" hidden>
               <p class="hint" data-i18n="coursesSettingsHint"></p>
               <div id="settings-courses-list" class="settings-courses-list"></div>
+            </section>
+
+            <section class="card settings-panel" data-panel="reminders" role="tabpanel" hidden>
+              <p class="hint" data-i18n="remindersHint"></p>
+              <div class="setting">
+                <div class="setting-row">
+                  <span class="setting-label" data-i18n="remindDayBefore"></span>
+                  <label class="switch"><input id="remind-day-before-on" type="checkbox" /><span class="slider"></span></label>
+                </div>
+                <span class="hint" data-i18n="remindDayBeforeHint"></span>
+                <div class="reminder-choices" role="radiogroup">
+                  <label class="reminder-choice" id="remind-at-choice">
+                    <input type="radio" name="remind-day-before-mode" id="remind-mode-at" value="at" />
+                    <span data-i18n="remindAtTime"></span>
+                    <input id="remind-day-before-time" class="time-input" type="text" inputmode="numeric" list="half-hours" maxlength="5" placeholder="18:00" autocomplete="off" />
+                  </label>
+                  <label class="reminder-choice" id="remind-24h-choice">
+                    <input type="radio" name="remind-day-before-mode" id="remind-mode-24h" value="same" />
+                    <span data-i18n="remindSameTime"></span>
+                  </label>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="setting-row">
+                  <span class="setting-label" data-i18n="remindSameDay"></span>
+                  <label class="switch"><input id="remind-same-day-on" type="checkbox" /><span class="slider"></span></label>
+                </div>
+                <span class="hint" data-i18n="remindSameDayHint"></span>
+                <div class="reminder-when">
+                  <input id="remind-same-day-time" class="time-input" type="text" inputmode="numeric" list="half-hours" maxlength="5" placeholder="07:30" autocomplete="off" />
+                </div>
+              </div>
+              <label class="setting">
+                <span class="setting-label" data-i18n="remindExams"></span>
+                <span class="hint" data-i18n="remindExamsHint"></span>
+                <select id="remind-exam-days">
+                  <option value="" data-i18n="remindExamsOff"></option>
+                  <option value="2" data-i18n="remindExams2"></option>
+                  <option value="3" data-i18n="remindExams3"></option>
+                  <option value="7" data-i18n="remindExams7"></option>
+                </select>
+              </label>
+              <p id="reminder-status" class="hint"></p>
+              <datalist id="half-hours"></datalist>
             </section>
           </div>
         </div>

@@ -35,6 +35,22 @@ const en = {
   loginBothNeeded: "Type both your username and password.",
   loginSaved: "Login saved. It's used from your next sign-in.",
   settingsCourses: "Courses",
+  settingsReminders: "Reminders",
+  remindersHint:
+    "Same on all your devices. Phones remind you even when the app is closed; computers while it's running (it stays in the menu bar).",
+  remindDayBefore: "The day before",
+  remindDayBeforeHint: "“Due tomorrow”: at a time you choose, or exactly 24 hours before each deadline (18:00 for all-day ones).",
+  remindAtTime: "At",
+  reminderBadTime: "Type the time as hh:mm (24 h), e.g. 18:30. The previous time is kept.",
+  remindSameTime: "24 hours before",
+  remindSameDay: "On the day",
+  remindSameDayHint: "“Due today”, for what's still ahead at that time.",
+  remindExams: "Exams: an earlier reminder",
+  remindExamsHint: "For items marked as exams, at the day-before reminder's time (18:00 if that one is off).",
+  remindExamsOff: "No",
+  remindExams2: "2 days before",
+  remindExams3: "3 days before",
+  remindExams7: "A week before",
   coursesSettingsHint:
     "Turn a course off to hide its deadlines, news and reminders. Give it a shorter name, or tap its dot to pick a colour. Same on all your devices.",
   coursesOnGroup: "On",
@@ -205,6 +221,8 @@ const en = {
 
   notifyDueToday: (n: number) => (n === 1 ? "Due today" : `${n} things due today`),
   notifyDueTomorrow: (n: number) => (n === 1 ? "Due tomorrow" : `${n} things due tomorrow`),
+  notifyExamSoon: (n: number, days: number) =>
+    `${n === 1 ? "Exam" : `${n} exams`} in ${days === 7 ? "a week" : `${days} days`}`,
 
   trayOpen: "Open Academics",
   trayAdd: "Quick add…",
@@ -239,6 +257,22 @@ const es: Strings = {
   loginBothNeeded: "Escribe tu usuario y tu contraseña.",
   loginSaved: "Guardado. Se usará la próxima vez que inicies sesión.",
   settingsCourses: "Asignaturas",
+  settingsReminders: "Avisos",
+  remindersHint:
+    "Igual en todos tus dispositivos. El teléfono avisa aunque la app esté cerrada; el ordenador, mientras la app está abierta (se queda en la barra de menús).",
+  remindDayBefore: "El día anterior",
+  remindDayBeforeHint: "«Entrega mañana»: a la hora que elijas, o justo 24 horas antes de cada entrega (18:00 si no tiene hora).",
+  remindAtTime: "A las",
+  reminderBadTime: "Escribe la hora como hh:mm (24 h), p. ej. 18:30. Se mantiene la hora anterior.",
+  remindSameTime: "24 horas antes",
+  remindSameDay: "El mismo día",
+  remindSameDayHint: "«Entrega hoy», con lo que aún queda a esa hora.",
+  remindExams: "Exámenes: un aviso antes",
+  remindExamsHint: "Para lo marcado como examen, a la hora del aviso del día anterior (18:00 si ese aviso está desactivado).",
+  remindExamsOff: "No",
+  remindExams2: "2 días antes",
+  remindExams3: "3 días antes",
+  remindExams7: "Una semana antes",
   coursesSettingsHint:
     "Desactiva una asignatura para ocultar sus entregas, novedades y avisos. Ponle un nombre más corto, o toca su punto para elegir un color. Igual en todos tus dispositivos.",
   coursesOnGroup: "Activadas",
@@ -409,6 +443,8 @@ const es: Strings = {
 
   notifyDueToday: (n) => (n === 1 ? "Entrega hoy" : `${n} entregas hoy`),
   notifyDueTomorrow: (n) => (n === 1 ? "Entrega mañana" : `${n} entregas mañana`),
+  notifyExamSoon: (n, days) =>
+    `${n === 1 ? "Examen" : `${n} exámenes`} ${days === 7 ? "dentro de una semana" : `dentro de ${days} días`}`,
 
   trayOpen: "Abrir Academics",
   trayAdd: "Añadir rápido…",
