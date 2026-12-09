@@ -134,6 +134,10 @@ interface Settings {
   download_folder: string | null;
   /** Light or dark, or as the system is. Per device. */
   appearance: Appearance;
+  /** Computers: the university's login page(s), learned from a sign-in on
+   *  this Blackboard site; the saved login is only filled there (and on
+   *  Blackboard itself). Per device. */
+  login_pages: { site: string; hosts: string[] } | null;
 }
 
 type Appearance = "system" | "light" | "dark";
@@ -174,6 +178,7 @@ function defaultSettings(): Settings {
     sync_enabled: true,
     download_folder: null,
     appearance: "system",
+    login_pages: null,
     reminders: defaultReminders(),
   };
 }
@@ -331,7 +336,8 @@ const detailsLoaded = new Set<string>();
 /** Courses whose Topics list is expanded (kept across re-renders). */
 const topicsOpen = new Set<string>();
 
-const DEFAULT_BLACKBOARD_URL = "https://ucjc.blackboard.com";
+/** Kept only for setups from before the address had to be typed in. */
+const UCJC_BLACKBOARD_URL = "https://ucjc.blackboard.com";
 /** How often the calendar is synced while the app is open and signed in. */
 let autoSyncTimer: number | null = null;
 /** True while a calendar sync is running, so the timer never overlaps one. */
@@ -468,6 +474,10 @@ async function loadConfig(): Promise<void> {
   config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
   if (!["system", "light", "dark"].includes(config.settings.appearance)) config.settings.appearance = "system";
   applyAppearance(config.settings.appearance);
+  // Set up before the address had to be typed in: that was UCJC's.
+  if (!config.blackboard_url && !config.ics_url && config.courses.length > 0) {
+    config.blackboard_url = UCJC_BLACKBOARD_URL;
+  }
   if (!isReminderSettings(config.settings.reminders)) config.settings.reminders = defaultReminders();
   showAddedInput.checked = config.updates.show_added;
   icsUrlInput.value = config.ics_url ?? "";
@@ -794,6 +804,7 @@ function fillSettings(): void {
   if (devUnlocked()) void renderDev();
   void renderDownloadFolder();
   for (const input of appearanceInputs) input.checked = input.value === config.settings.appearance;
+  renderLoginPages();
 }
 
 // Settings → General → Save files in (computers only).
@@ -1544,16 +1555,40 @@ function renderAll(): void {
 // The app opens only once you're signed in to Blackboard: course matching
 // (and later, course topics) needs a Blackboard session.
 
-/** The Blackboard site: saved address, else the calendar link's site, else UCJC's. */
+/** The Blackboard site: saved address, else the calendar link's site, else
+ *  none yet ("": the first screen asks for it). */
 function blackboardBase(): string {
   if (config.blackboard_url) return config.blackboard_url;
   try {
     if (config.ics_url) return new URL(config.ics_url).origin;
   } catch {
-    // Not a valid link; fall through to the default.
+    // Not a valid link.
   }
-  return DEFAULT_BLACKBOARD_URL;
+  return "";
 }
+
+/** Login pages learned for the current Blackboard site. */
+function learnedLoginPages(): string[] {
+  const learned = config.settings.login_pages;
+  return learned && learned.site === blackboardBase() ? learned.hosts : [];
+}
+
+const loginPageSetting = document.querySelector<HTMLDivElement>("#login-page-setting")!;
+const loginPageText = document.querySelector<HTMLSpanElement>("#login-page-text")!;
+const loginPageForget = document.querySelector<HTMLButtonElement>("#login-page-forget")!;
+
+function renderLoginPages(): void {
+  loginPageSetting.hidden = isPhone;
+  const hosts = learnedLoginPages();
+  loginPageText.textContent = hosts.length > 0 ? hosts.join(", ") : t().loginPageNone;
+  loginPageForget.hidden = hosts.length === 0;
+}
+
+loginPageForget.addEventListener("click", async () => {
+  config.settings.login_pages = null;
+  await saveConfig();
+  renderLoginPages();
+});
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -1703,7 +1738,9 @@ async function signIn(automatic = false): Promise<void> {
             ? t().phoneWrongLogin
             : code === "NO_LOGIN"
               ? t().phoneNeedsLogin
-              : t().phoneSignInFailed(code);
+              : code === "OTHER_LOGIN_PAGE"
+                ? t().phoneOtherLoginPage
+                : t().phoneSignInFailed(code);
       }
       return;
     }
@@ -1711,7 +1748,12 @@ async function signIn(automatic = false): Promise<void> {
     const autofill = savedUsername !== null || oneTimeLogin !== null;
     let visible = !(automatic && autofill);
 
-    await invoke("blackboard_open_sign_in", { baseUrl, login: oneTimeLogin, visible });
+    await invoke("blackboard_open_sign_in", {
+      baseUrl,
+      login: oneTimeLogin,
+      loginPages: learnedLoginPages(),
+      visible,
+    });
     signInStatus.textContent = autofill ? t().signingIn : t().signInWaiting;
 
     // Check every 2 seconds, for up to 10 minutes, whether sign-in worked.
@@ -1728,6 +1770,13 @@ async function signIn(automatic = false): Promise<void> {
         return;
       }
       if (await checkSession().catch(() => false)) {
+        // The other sites this sign-in went through hold the login page: the
+        // saved login may be filled there from now on.
+        const pages = await invoke<string[]>("blackboard_sign_in_pages").catch(() => []);
+        if (pages.length > 0) {
+          config.settings.login_pages = { site: baseUrl, hosts: pages };
+          await saveConfig();
+        }
         await invoke("blackboard_close_sign_in");
         enterApp();
         return;

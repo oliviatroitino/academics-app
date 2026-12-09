@@ -1279,13 +1279,28 @@ pub struct SavedLogin {
 #[derive(Default)]
 struct OneTimeLogin(std::sync::Mutex<Option<SavedLogin>>);
 
+/// The sign-in window's current sign-in: which sites the saved login may be
+/// filled into, and the other sites it went through (to learn the login page).
+#[derive(Default)]
+struct SignInPages(std::sync::Mutex<SignInPagesState>);
+
+#[derive(Default)]
+struct SignInPagesState {
+    /// Login pages learned before (from the frontend's settings).
+    allowed: Vec<String>,
+    /// HTTPS sites other than Blackboard loaded during this sign-in.
+    visited: Vec<String>,
+}
+
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.blackboard";
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_ACCOUNT: &str = "login";
 
-/// The university's own domain, whose login page Blackboard sends you to.
-const UNIVERSITY_DOMAIN: &str = "ucjc.edu";
+/// UCJC's login page, built in so UCJC works without learning it: for
+/// `ucjc.blackboard.com`, logins are also filled on `ucjc.edu` and its subdomains.
+const UCJC_BLACKBOARD: &str = "ucjc.blackboard.com";
+const UCJC_DOMAIN: &str = "ucjc.edu";
 
 #[cfg(not(target_os = "android"))]
 fn keychain_entry() -> Result<keyring::Entry, String> {
@@ -1482,7 +1497,8 @@ fn login_form_fields(html: &str) -> Option<(String, Vec<(String, String)>)> {
 }
 
 /// Signs in to Blackboard without a window (phones), with the login just
-/// typed (`login`) or the saved one. Errors: "NO_LOGIN", "WRONG_LOGIN".
+/// typed (`login`) or the saved one. Errors: "NO_LOGIN", "WRONG_LOGIN",
+/// "OTHER_LOGIN_PAGE" (the university signs in on its own page).
 #[tauri::command]
 async fn blackboard_sign_in_direct(
     app: AppHandle,
@@ -1505,8 +1521,12 @@ async fn blackboard_sign_in_direct(
         .map_err(|e| format!("couldn't reach Blackboard: {e}"))?;
     let page_url = page.url().clone();
     let html = page.text().await.map_err(|e| format!("couldn't read the login page: {e}"))?;
-    let (action, mut fields) =
-        login_form_fields(&html).ok_or("couldn't find the login form on Blackboard's page")?;
+    // Universities that sign in on their own page (or Microsoft's, Google's…)
+    // need a window, which phones don't have yet.
+    if page_url.host_str() != base.host_str() {
+        return Err("OTHER_LOGIN_PAGE".into());
+    }
+    let (action, mut fields) = login_form_fields(&html).ok_or("OTHER_LOGIN_PAGE")?;
     let target = page_url.join(&action).map_err(|e| format!("bad login address: {e}"))?;
     if target.scheme() != "https" || target.host_str() != base.host_str() {
         return Err("the login form points to another site; not sending the password".into());
@@ -1534,28 +1554,50 @@ async fn blackboard_sign_in_direct(
     }
 }
 
-/// Only fill the login into HTTPS pages on the Blackboard site itself or on
-/// the university's domain (and its subdomains).
-fn may_fill_login(url: &Url, blackboard_host: &str) -> bool {
+/// Only fill the login into HTTPS pages on the Blackboard site itself, on a
+/// login page learned from an earlier sign-in (`learned`: exact sites), or,
+/// for UCJC, on UCJC's own domain.
+fn may_fill_login(url: &Url, blackboard_host: &str, learned: &[String]) -> bool {
     let Some(host) = url.host_str() else { return false };
     url.scheme() == "https"
         && (host == blackboard_host
-            || host == UNIVERSITY_DOMAIN
-            || host.ends_with(&format!(".{UNIVERSITY_DOMAIN}")))
+            || learned.iter().any(|h| h == host)
+            || (blackboard_host == UCJC_BLACKBOARD
+                && (host == UCJC_DOMAIN || host.ends_with(&format!(".{UCJC_DOMAIN}")))))
 }
 
-/// JavaScript that waits up to 5 s for a visible password field, fills it and
-/// the username field before it, and submits the form. It tries once per
-/// sign-in window, so a wrong password doesn't loop.
+/// The sites other than Blackboard that the sign-in window went through, in
+/// order (at most 4): once Blackboard answers as you, these hold the login page.
+#[tauri::command]
+fn blackboard_sign_in_pages(app: AppHandle) -> Vec<String> {
+    app.state::<SignInPages>()
+        .0
+        .lock()
+        .map(|state| state.visited.clone())
+        .unwrap_or_default()
+}
+
+/// JavaScript that fills the login in and submits it, on one page (username
+/// and password together) or two (email first, then the password, as
+/// Microsoft and Google do, often without loading a new page). It watches for
+/// up to 20 s and tries each step once per site and sign-in window, so a
+/// wrong password doesn't loop.
 ///
 /// Uses plain `for` loops only: UCJC's login page loads Prototype.js, which
 /// replaces `Array.prototype.find/filter/map` with versions that break on
 /// lists of page elements.
-fn fill_login_script(login: &SavedLogin) -> String {
+///
+/// `two_step`: false on Blackboard's own pages, whose login is always one page
+/// (a search box there must not be taken for an email field).
+fn fill_login_script(login: &SavedLogin, two_step: bool) -> String {
     let login_json = serde_json::to_string(login).unwrap_or_else(|_| "null".into());
     format!(
-        r#"(function (login) {{
-  if (!login || sessionStorage.getItem("academicsAutofill") === "tried") return;
+        r#"(function (login, twoStep) {{
+  if (!login) return;
+  var KEY = "academicsAutofill";
+  function tried(step) {{ return (sessionStorage.getItem(KEY) || "").indexOf(step) >= 0; }}
+  function mark(step) {{ sessionStorage.setItem(KEY, (sessionStorage.getItem(KEY) || "") + step + ";"); }}
+  if (tried("password")) return;
   function visible(el) {{ return el.offsetParent !== null || el.getClientRects().length > 0; }}
   function setValue(el, value) {{
     var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -1563,42 +1605,67 @@ fn fill_login_script(login: &SavedLogin) -> String {
     el.dispatchEvent(new Event("input", {{ bubbles: true }}));
     el.dispatchEvent(new Event("change", {{ bubbles: true }}));
   }}
+  function textLike(el) {{
+    var type = (el.getAttribute("type") || "text").toLowerCase();
+    return type === "text" || type === "email";
+  }}
+  // A field that asks for the username or email on its own (first step).
+  function usernameLike(el) {{
+    var type = (el.getAttribute("type") || "text").toLowerCase();
+    var hint = ((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("autocomplete") || "")).toLowerCase();
+    return type === "email" || /user|email|login|identifier|loginfmt|upn/.test(hint);
+  }}
+  function submit(scope, field) {{
+    setTimeout(function () {{
+      var button = scope.querySelector("button[type=submit], input[type=submit]") || scope.querySelector("button");
+      if (button) button.click();
+      else if (field.form && field.form.requestSubmit) field.form.requestSubmit();
+      else if (field.form) field.form.submit();
+    }}, 300);
+  }}
   function fill() {{
     var i, password = null, username = null;
     var passwords = document.querySelectorAll("input[type=password]");
     for (i = 0; i < passwords.length; i++) {{
       if (visible(passwords[i])) {{ password = passwords[i]; break; }}
     }}
-    if (!password) return false;
-    var scope = password.form || document;
-    var inputs = scope.querySelectorAll("input");
-    for (i = 0; i < inputs.length; i++) {{
-      var el = inputs[i];
-      var type = (el.getAttribute("type") || "text").toLowerCase();
-      if (visible(el) && (type === "text" || type === "email")
-          && (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)) {{
-        username = el; // keep the last one before the password field
+    var inputs;
+    if (password) {{
+      var scope = password.form || document;
+      inputs = scope.querySelectorAll("input");
+      for (i = 0; i < inputs.length; i++) {{
+        var el = inputs[i];
+        if (visible(el) && textLike(el)
+            && (el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)) {{
+          username = el; // keep the last one before the password field
+        }}
       }}
+      // A second step shows only the password (the username was the first step).
+      if (username && !username.readOnly) setValue(username, login.username);
+      setValue(password, login.password);
+      mark("password");
+      submit(scope, password);
+      return true;
+    }}
+    if (!twoStep || tried("username")) return false; // waiting for the password step
+    inputs = document.querySelectorAll("input");
+    for (i = 0; i < inputs.length; i++) {{
+      if (visible(inputs[i]) && textLike(inputs[i]) && usernameLike(inputs[i])) {{ username = inputs[i]; break; }}
     }}
     if (!username) return false;
     setValue(username, login.username);
-    setValue(password, login.password);
-    sessionStorage.setItem("academicsAutofill", "tried");
-    setTimeout(function () {{
-      var submit = scope.querySelector("button[type=submit], input[type=submit]") || scope.querySelector("button");
-      if (submit) submit.click();
-      else if (password.form) password.form.submit();
-    }}, 300);
-    return true;
+    mark("username");
+    submit(username.form || document, username);
+    return false; // keep watching for the password step
   }}
   var tries = 0;
   var timer = setInterval(function () {{
     tries++;
     var finished = false;
     try {{ finished = fill(); }} catch (e) {{ finished = true; }}
-    if (finished || tries > 25) clearInterval(timer);
+    if (finished || tries > 100) clearInterval(timer);
   }}, 200);
-}})({login_json});"#
+}})({login_json}, {two_step});"#
     )
 }
 
@@ -1630,14 +1697,24 @@ const DEBUG_PAGE_REPORT: &str = r##"setTimeout(function () {
 /// Without one, the saved login is used, if there is one.
 /// `visible`: false for an automatic sign-in; the frontend shows the window
 /// (`blackboard_show_sign_in`) if it doesn't finish by itself.
+/// `login_pages`: login pages learned before for this Blackboard site.
 #[tauri::command]
 async fn blackboard_open_sign_in(
     app: AppHandle,
     base_url: String,
     login: Option<SavedLogin>,
+    login_pages: Vec<String>,
     visible: bool,
 ) -> Result<(), String> {
     *app.state::<OneTimeLogin>().0.lock().map_err(|e| e.to_string())? = login;
+    {
+        let state = app.state::<SignInPages>();
+        let mut pages = state.0.lock().map_err(|e| e.to_string())?;
+        pages.allowed = login_pages;
+        if app.get_webview_window(SIGN_IN_LABEL).is_none() {
+            pages.visited.clear();
+        }
+    }
 
     if let Some(window) = app.get_webview_window(SIGN_IN_LABEL) {
         if visible {
@@ -1673,15 +1750,30 @@ async fn blackboard_open_sign_in(
                     url.scheme(),
                     url.host_str().unwrap_or(""),
                     url.path(),
-                    may_fill_login(url, &blackboard_host)
+                    url.scheme() == "https"
                 );
                 if payload.event() == tauri::webview::PageLoadEvent::Finished {
                     let _ = window.eval(DEBUG_PAGE_REPORT);
                 }
             }
-            if payload.event() != tauri::webview::PageLoadEvent::Finished
-                || !may_fill_login(payload.url(), &blackboard_host)
-            {
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let url = payload.url();
+            let allowed = {
+                let state = window.app_handle().state::<SignInPages>();
+                let Ok(mut pages) = state.0.lock() else { return };
+                if let Some(host) = url.host_str().filter(|h| url.scheme() == "https" && *h != blackboard_host) {
+                    if !pages.visited.iter().any(|v| v == host) {
+                        pages.visited.push(host.to_string());
+                        if pages.visited.len() > 4 {
+                            pages.visited.remove(0);
+                        }
+                    }
+                }
+                may_fill_login(url, &blackboard_host, &pages.allowed)
+            };
+            if !allowed {
                 return;
             }
             let one_time = window
@@ -1692,7 +1784,8 @@ async fn blackboard_open_sign_in(
                 .ok()
                 .and_then(|login| login.clone());
             if let Some(login) = one_time.or_else(load_saved_login) {
-                let _ = window.eval(fill_login_script(&login));
+                let two_step = url.host_str() != Some(blackboard_host.as_str());
+                let _ = window.eval(fill_login_script(&login, two_step));
             }
         })
         .build()
@@ -1923,6 +2016,7 @@ pub fn run() {
 
     let app = builder
         .manage(OneTimeLogin::default())
+        .manage(SignInPages::default())
         .manage(PhoneSession::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -1979,6 +2073,7 @@ pub fn run() {
             blackboard_sign_in_is_open,
             blackboard_course_contents,
             blackboard_show_course_folder,
+            blackboard_sign_in_pages,
             set_tray_labels
         ])
         .build(tauri::generate_context!())

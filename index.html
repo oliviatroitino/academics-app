@@ -32,7 +32,7 @@
           <input
             id="blackboard-url-input"
             type="url"
-            placeholder="https://ucjc.blackboard.com"
+            placeholder="https://yourschool.blackboard.com"
             autocomplete="off"
           />
         </div>
@@ -183,10 +183,19 @@
                 <span class="setting-label" data-i18n="siteLabel"></span>
                 <span class="hint" data-i18n="siteHint"></span>
                 <form id="site-form" class="row">
-                  <input id="site-input" type="url" placeholder="https://ucjc.blackboard.com" autocomplete="off" />
+                  <input id="site-input" type="url" placeholder="https://yourschool.blackboard.com" autocomplete="off" />
                   <button type="submit" data-i18n="save"></button>
                 </form>
                 <p id="site-status" class="hint"></p>
+              </div>
+              <!-- Computers only: phones sign in without a window. -->
+              <div class="setting" id="login-page-setting" hidden>
+                <span class="setting-label" data-i18n="loginPageLabel"></span>
+                <span class="hint" data-i18n="loginPageHint"></span>
+                <p class="hint login-line">
+                  <span id="login-page-text"></span>
+                  <button id="login-page-forget" class="link-button" type="button" data-i18n="loginPageForget"></button>
+                </p>
               </div>
               <div class="setting">
                 <span class="setting-label" data-i18n="loginLabel"></span>
