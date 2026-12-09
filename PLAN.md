@@ -198,7 +198,7 @@ Each section is its own branch and PR.
       stay shared. Stored like before, not encrypted. Downloads go in a
       folder per person (Academics/<username>/<course>). Developer → Start
       this account fresh empties an account's data here and in its sync.
-- [ ] **Username fields don't auto-capitalize:** the sign-in screen's (and
+- [x] **Username fields don't auto-capitalize:** the sign-in screen's (and
       Change login's) username starts with a capital letter by itself. Add
       `autocapitalize="off" autocorrect="off" spellcheck="false"`.
 - **Known limit: passkeys.** A university login that asks for a passkey
