@@ -379,6 +379,7 @@ const blackboardUrlInput = document.querySelector<HTMLInputElement>("#blackboard
 const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button")!;
 const signInStatus = document.querySelector<HTMLParagraphElement>("#sign-in-status")!;
 const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
+const signOutStatus = document.querySelector<HTMLParagraphElement>("#sign-out-status")!;
 const languageSelect = document.querySelector<HTMLSelectElement>("#language-select")!;
 const loginFields = document.querySelector<HTMLDivElement>("#login-fields")!;
 const loginUsername = document.querySelector<HTMLInputElement>("#login-username")!;
@@ -1528,7 +1529,6 @@ function checkSession(): Promise<boolean> {
 function showGate(message: string): void {
   // Sync and reminders keep running here: they only need the calendar link.
   appContent.hidden = true;
-  signOutButton.hidden = true;
   signInGate.hidden = false;
   signInStatus.textContent = message;
 }
@@ -1537,7 +1537,6 @@ function showGate(message: string): void {
 function enterApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
-  signOutButton.hidden = false;
   renderAll();
   void matchCourses();
   void syncCalendar();
@@ -1704,14 +1703,17 @@ async function signIn(automatic = false): Promise<void> {
   }
 }
 
+/** Settings → Blackboard → Sign out: back to the sign-in screen. */
 async function signOut(): Promise<void> {
+  signOutStatus.textContent = "";
   try {
     await invoke("blackboard_sign_out");
     stopDeviceSync();
     await saveConfig();
+    closeSettings();
     showGate(t().signedOut);
   } catch (err) {
-    syncStatus.textContent = `${err}`;
+    signOutStatus.textContent = `${err}`;
   }
 }
 

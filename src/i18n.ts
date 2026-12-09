@@ -15,6 +15,8 @@ const en = {
   appSubtitle: "Blackboard assignments & courses, in one place",
   calendarLink: "Calendar link",
   signOut: "Sign out",
+  sessionLabel: "Session",
+  sessionHint: "Signs this device out of Blackboard. Your saved login stays, so signing back in is one click.",
   languageLabel: "Language",
 
   settingsTitle: "Settings",
@@ -314,6 +316,8 @@ const es: Strings = {
   appSubtitle: "Entregas y asignaturas de Blackboard, en un solo sitio",
   calendarLink: "Enlace del calendario",
   signOut: "Cerrar sesión",
+  sessionLabel: "Sesión",
+  sessionHint: "Cierra la sesión de Blackboard en este dispositivo. Tu inicio de sesión guardado se queda, así que volver a entrar es un clic.",
   languageLabel: "Idioma",
 
   settingsTitle: "Ajustes",
