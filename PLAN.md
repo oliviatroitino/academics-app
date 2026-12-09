@@ -221,6 +221,6 @@ Each section is its own branch and PR.
       from your first sign-in there (Settings → Blackboard → Login page, with
       Forget), two-step logins (email, then password) are filled, and new users
       type their Blackboard address (no UCJC default).
-- [ ] **Phones at universities with their own login page:** needs a sign-in
-      screen inside the phone app (the phone signs in without a window now).
-      Until then they get a clear message.
+- [x] **Phones at universities with their own login page:** the login page
+      opens in the app's window (with a Cancel bar), the saved login is filled
+      on learned pages, and the app comes back once Blackboard answers as you.

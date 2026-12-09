@@ -180,11 +180,17 @@ const en = {
   signInBadUrl: "Type your university's Blackboard address, e.g. https://yourschool.blackboard.com",
   loginPageLabel: "Login page",
   loginPageHint:
-    "Where your university asks for your password. The app learns it when you sign in there yourself once, and only fills your saved login in there (and on Blackboard).",
+    "Where your university asks for your password. The app asks before filling your login in on a new one, then remembers it, and only fills your login in there (and on Blackboard).",
   loginPageNone: "Blackboard's own (nothing learned)",
   loginPageForget: "Forget",
-  phoneOtherLoginPage:
-    "Your university signs in on its own page, which the phone app can't do yet. Use the app on a computer for now.",
+  fillPromptTitle: "Fill in your login?",
+  fillPromptMessage:
+    "Academics can fill in your university username and password on {host}. Only say yes if this is your university's login page (or Microsoft's or Google's for your university). It will be remembered for next time.",
+  fillPromptFill: "Fill in",
+  fillPromptSkip: "Not now",
+  phoneOpeningLoginPage: "Opening your university's login page…",
+  phoneSignInBar: "Signing in to Academics",
+  phoneSignInCancelled: "Sign-in cancelled. Tap Sign in to try again.",
   signInWaiting: "Sign in in the Blackboard window. It closes by itself once you're in.",
   signInWindowClosed: "The sign-in window was closed before signing in finished.",
   signInTimeout: "Stopped waiting after 10 minutes. Press Sign in to try again.",
@@ -193,7 +199,9 @@ const en = {
     "The app uses your Blackboard account to find which course each deadline belongs to. " +
     "Type your university username and password: the app signs in for you.",
   phoneNeedsLogin: "Type your university username and password first.",
-  phoneWrongLogin: "Blackboard didn't accept that username and password. Check them and try again.",
+  phoneWrongLogin:
+    "Blackboard didn't accept that username and password. Check them and try again, or, if your university signs in on its own page (Microsoft, Google…), sign in there.",
+  phoneTryLoginPage: "Sign in on your university's page",
   phoneSignInFailed: (err: string) => `Couldn't sign in: ${err}`,
   rememberLoginPhone: "Remember on this phone (saved in the Keychain)",
   signedOut: "Signed out.",
@@ -500,11 +508,17 @@ const es: Strings = {
   signInBadUrl: "Escribe la dirección de Blackboard de tu universidad, p. ej. https://tuuniversidad.blackboard.com",
   loginPageLabel: "Página de inicio de sesión",
   loginPageHint:
-    "Donde tu universidad pide la contraseña. La app la aprende cuando entras ahí tú una vez, y solo rellena ahí tu inicio de sesión guardado (y en Blackboard).",
+    "Donde tu universidad pide la contraseña. La app pregunta antes de rellenar tu inicio de sesión en una nueva, luego la recuerda, y solo lo rellena ahí (y en Blackboard).",
   loginPageNone: "La de Blackboard (no ha aprendido ninguna)",
   loginPageForget: "Olvidar",
-  phoneOtherLoginPage:
-    "Tu universidad inicia sesión en su propia página, y la app del teléfono aún no puede hacerlo. Por ahora, usa la app en un ordenador.",
+  fillPromptTitle: "¿Rellenar tu inicio de sesión?",
+  fillPromptMessage:
+    "Academics puede rellenar tu usuario y contraseña de la universidad en {host}. Di que sí solo si es la página de inicio de sesión de tu universidad (o la de Microsoft o Google para tu universidad). Se recordará para la próxima vez.",
+  fillPromptFill: "Rellenar",
+  fillPromptSkip: "Ahora no",
+  phoneOpeningLoginPage: "Abriendo la página de inicio de sesión de tu universidad…",
+  phoneSignInBar: "Iniciando sesión en Academics",
+  phoneSignInCancelled: "Inicio de sesión cancelado. Toca Iniciar sesión para volver a intentarlo.",
   signInWaiting: "Inicia sesión en la ventana de Blackboard. Se cierra sola cuando hayas entrado.",
   signInWindowClosed: "La ventana de inicio de sesión se cerró antes de terminar.",
   signInTimeout: "Se dejó de esperar tras 10 minutos. Pulsa Iniciar sesión para volver a intentarlo.",
@@ -513,7 +527,9 @@ const es: Strings = {
     "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
     "Escribe tu usuario y contraseña de la universidad: la app inicia sesión por ti.",
   phoneNeedsLogin: "Escribe primero tu usuario y contraseña de la universidad.",
-  phoneWrongLogin: "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo.",
+  phoneWrongLogin:
+    "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo o, si tu universidad inicia sesión en su propia página (Microsoft, Google…), hazlo ahí.",
+  phoneTryLoginPage: "Iniciar sesión en la página de tu universidad",
   phoneSignInFailed: (err) => `No se pudo iniciar sesión: ${err}`,
   rememberLoginPhone: "Recordar en este teléfono (guardado en el Llavero)",
   signedOut: "Sesión cerrada.",

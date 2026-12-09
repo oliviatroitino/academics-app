@@ -1358,10 +1358,169 @@ struct SignInPages(std::sync::Mutex<SignInPagesState>);
 
 #[derive(Default)]
 struct SignInPagesState {
-    /// Login pages learned before (from the frontend's settings).
+    /// Login pages learned before (from the frontend's settings), plus any
+    /// you agreed to fill in during this sign-in.
     allowed: Vec<String>,
     /// HTTPS sites other than Blackboard loaded during this sign-in.
     visited: Vec<String>,
+    /// Sites you said "Not now" to during this sign-in.
+    declined: Vec<String>,
+    /// The "fill in here?" question, in the app's language.
+    prompt: FillPrompt,
+}
+
+/// The question asked the first time a login form shows on a site the login
+/// isn't filled on yet. `message` has "{host}" where the site goes.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FillPrompt {
+    pub title: String,
+    pub message: String,
+    pub fill: String,
+    pub skip: String,
+}
+
+/// Where a page "navigates" to say it shows a login form (caught, never loaded).
+const FILL_ASK_HOST: &str = "academics-fill.invalid";
+
+/// JavaScript for pages the login isn't filled on yet: waits up to 10 s for a
+/// login form (a password field, or a username/email field on its own), then
+/// says so by "navigating" to FILL_ASK_HOST, once per site and sign-in.
+const LOGIN_PROBE_SCRIPT: &str = r#"(function () {
+  if (sessionStorage.getItem("academicsAsked")) return;
+  function visible(el) { return el.offsetParent !== null || el.getClientRects().length > 0; }
+  function loginForm() {
+    var i, inputs = document.querySelectorAll("input");
+    for (i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (!visible(el)) continue;
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      var hint = ((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("autocomplete") || "")).toLowerCase();
+      if (type === "password" || type === "email"
+          || (type === "text" && /user|email|login|identifier|loginfmt|upn/.test(hint))) return true;
+    }
+    return false;
+  }
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    var found = false;
+    try { found = loginForm(); } catch (e) {}
+    if (found) {
+      clearInterval(timer);
+      sessionStorage.setItem("academicsAsked", "1");
+      location.href = "https://academics-fill.invalid/ask";
+    } else if (tries > 50) {
+      clearInterval(timer);
+    }
+  }, 200);
+})();"#;
+
+/// Asks whether to fill the login in on the site `window_label` shows; if
+/// yes, the site is allowed for this sign-in (and learned once it works) and
+/// the login is filled in.
+fn ask_to_fill(app: &AppHandle, window_label: &str) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    let Some(window) = app.get_webview_window(window_label) else { return };
+    let Some(host) = window.url().ok().and_then(|u| u.host_str().map(str::to_string)) else { return };
+    let prompt = {
+        let state = app.state::<SignInPages>();
+        let Ok(pages) = state.0.lock() else { return };
+        if pages.declined.contains(&host) || pages.allowed.contains(&host) {
+            return;
+        }
+        pages.prompt.clone()
+    };
+    if prompt.title.is_empty() {
+        return; // nothing to ask with
+    }
+    #[cfg(desktop)]
+    {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let dialog = app
+        .dialog()
+        .message(prompt.message.replace("{host}", &host))
+        .title(prompt.title)
+        .buttons(MessageDialogButtons::OkCancelCustom(prompt.fill, prompt.skip));
+    #[cfg(desktop)]
+    let dialog = dialog.parent(&window);
+    let app = app.clone();
+    let label = window_label.to_string();
+    dialog.show(move |fill| {
+        {
+            let state = app.state::<SignInPages>();
+            let Ok(mut pages) = state.0.lock() else { return };
+            if !fill {
+                pages.declined.push(host);
+                return;
+            }
+            pages.allowed.push(host);
+        }
+        let one_time = app.state::<OneTimeLogin>().0.lock().ok().and_then(|l| l.clone());
+        if let (Some(login), Some(window)) = (one_time.or_else(load_saved_login), app.get_webview_window(&label)) {
+            let _ = window.eval(fill_login_script(&login, true));
+        }
+    });
+}
+
+/// JavaScript for every sign-in page: links and buttons that would open a new
+/// tab or window (portals like "go to Blackboard" buttons) open in this one
+/// instead, so the sign-in can carry on to Blackboard.
+const SAME_WINDOW_SCRIPT: &str = r#"(function () {
+  if (window.__academicsSameWindow) return;
+  window.__academicsSameWindow = true;
+  window.open = function (url) {
+    if (url) location.href = String(url);
+    return null;
+  };
+  document.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el.tagName !== "A") el = el.parentElement;
+    if (el && el.target && el.target !== "_self" && el.href) {
+      e.preventDefault();
+      location.href = el.href;
+    }
+  }, true);
+})();"#;
+
+/// After a page of a sign-in loads: fills the login in if the site is allowed;
+/// else, if there's a login to fill, watches for a login form to ask about.
+fn fill_or_probe(window: &tauri::Webview, url: &Url, blackboard_host: &str) {
+    if url.scheme() == "https" {
+        let _ = window.eval(SAME_WINDOW_SCRIPT);
+    }
+    let app = window.app_handle();
+    let allowed = {
+        let state = app.state::<SignInPages>();
+        let Ok(mut pages) = state.0.lock() else { return };
+        if let Some(host) = url.host_str().filter(|h| url.scheme() == "https" && *h != blackboard_host) {
+            if !pages.visited.iter().any(|v| v == host) {
+                pages.visited.push(host.to_string());
+                if pages.visited.len() > 4 {
+                    pages.visited.remove(0);
+                }
+            }
+        }
+        if may_fill_login(url, blackboard_host, &pages.allowed) {
+            Some(true)
+        } else if url.scheme() == "https"
+            && url.host_str().is_some_and(|h| !pages.declined.iter().any(|d| d == h))
+        {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let Some(allowed) = allowed else { return };
+    let one_time = app.state::<OneTimeLogin>().0.lock().ok().and_then(|l| l.clone());
+    let Some(login) = one_time.or_else(load_saved_login) else { return };
+    if allowed {
+        let two_step = url.host_str() != Some(blackboard_host);
+        let _ = window.eval(fill_login_script(&login, two_step));
+    } else {
+        let _ = window.eval(LOGIN_PROBE_SCRIPT);
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -1566,6 +1725,202 @@ fn login_form_fields(html: &str) -> Option<(String, Vec<(String, String)>)> {
         })
         .collect();
     Some((action, fields))
+}
+
+// --- Phones: signing in on the university's own login page -------------------
+//
+// Phones have one window, so for a university that signs in on its own page
+// (or Microsoft's, Google's…) the app shows that page in its own window, fills
+// the saved login there as computers do (learned login pages only), and as
+// soon as Blackboard answers as you, copies the session into the app and goes
+// back to the app's own page ("?signin=done"). A bar at the bottom cancels
+// ("?signin=cancelled").
+
+/// The sign-in in progress on the phone, if any.
+#[derive(Default)]
+struct PhoneWebSignIn(std::sync::Mutex<Option<PhoneWebSignInState>>);
+
+struct PhoneWebSignInState {
+    base: Url,
+    /// The app's own page, to come back to.
+    app_url: Url,
+    bar_text: String,
+    cancel_text: String,
+}
+
+/// Where the Cancel bar "navigates" to: caught before it loads.
+#[cfg_attr(desktop, allow(dead_code))]
+const PHONE_CANCEL_HOST: &str = "academics-sign-in.invalid";
+
+/// Copies the main window's Blackboard cookies into the phone's session and
+/// says whether Blackboard answers as you with them.
+#[cfg_attr(desktop, allow(dead_code))]
+async fn adopt_webview_session(app: &AppHandle, base: &Url) -> Result<bool, String> {
+    let window = app.get_webview_window("main").ok_or("no window")?;
+    let cookies = window
+        .cookies_for_url(base.clone())
+        .map_err(|e| format!("couldn't read cookies: {e}"))?;
+    if cookies.is_empty() {
+        return Ok(false);
+    }
+    let session = app.state::<PhoneSession>();
+    session.reset();
+    let jar = session.jar();
+    for cookie in &cookies {
+        jar.add_cookie_str(&format!("{}={}", cookie.name(), cookie.value()), base);
+    }
+    let header = cookies
+        .iter()
+        .map(|c| format!("{}={}", c.name(), c.value()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    match get_json(&reqwest::Client::new(), base, &header, "/learn/api/public/v1/users/me?fields=id").await {
+        Ok(_) => Ok(true),
+        Err(e) if e == NOT_SIGNED_IN => {
+            session.reset();
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Phones: signs in with a session left from an earlier sign-in on the
+/// university's page, if it's still valid.
+#[tauri::command]
+async fn blackboard_phone_resume(app: AppHandle, base_url: String) -> Result<bool, String> {
+    let base = parse_base_url(&base_url)?;
+    adopt_webview_session(&app, &base).await
+}
+
+/// Phones: shows Blackboard's sign-in (and the university's login page it
+/// leads to) in the app's window. `login`: one typed without "Remember";
+/// else the saved one is filled, on learned login pages only.
+#[tauri::command]
+fn blackboard_phone_web_sign_in(
+    app: AppHandle,
+    base_url: String,
+    login: Option<SavedLogin>,
+    login_pages: Vec<String>,
+    fill_prompt: FillPrompt,
+    bar_text: String,
+    cancel_text: String,
+) -> Result<(), String> {
+    let base = parse_base_url(&base_url)?;
+    let window = app.get_webview_window("main").ok_or("no window")?;
+    let mut app_url = window.url().map_err(|e| e.to_string())?;
+    app_url.set_query(None);
+    app_url.set_fragment(None);
+    *app.state::<OneTimeLogin>().0.lock().map_err(|e| e.to_string())? = login;
+    {
+        let state = app.state::<SignInPages>();
+        let mut pages = state.0.lock().map_err(|e| e.to_string())?;
+        pages.allowed = login_pages;
+        pages.prompt = fill_prompt;
+        pages.visited.clear();
+        pages.declined.clear();
+    }
+    *app.state::<PhoneWebSignIn>().0.lock().map_err(|e| e.to_string())? = Some(PhoneWebSignInState {
+        base: base.clone(),
+        app_url,
+        bar_text,
+        cancel_text,
+    });
+    window.navigate(base).map_err(|e| format!("couldn't open Blackboard: {e}"))
+}
+
+/// Ends the phone's web sign-in: back to the app's page with the outcome.
+#[cfg_attr(desktop, allow(dead_code))]
+fn finish_phone_web_sign_in(app: &AppHandle, outcome: &str) {
+    let Some(state) = app.state::<PhoneWebSignIn>().0.lock().ok().and_then(|mut s| s.take()) else {
+        return;
+    };
+    if outcome == "done" {
+        if let Ok(mut login) = app.state::<OneTimeLogin>().0.lock() {
+            *login = None;
+        }
+    }
+    let mut back = state.app_url;
+    back.set_query(Some(&format!("signin={outcome}")));
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.navigate(back);
+    }
+}
+
+/// The bar shown at the bottom of the login pages, with Cancel.
+#[cfg_attr(desktop, allow(dead_code))]
+fn phone_cancel_bar_script(text: &str, cancel: &str) -> String {
+    let text = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
+    let cancel = serde_json::to_string(cancel).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        r#"(function (text, cancel) {{
+  function add() {{
+    if (!document.body || document.getElementById("academics-sign-in-bar")) return;
+    var bar = document.createElement("div");
+    bar.id = "academics-sign-in-bar";
+    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483647;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#1c1c1e;color:#f5f5f7;font:15px -apple-system,system-ui,sans-serif;box-shadow:0 -1px 0 rgba(255,255,255,0.12)";
+    var label = document.createElement("span");
+    label.textContent = text;
+    var button = document.createElement("button");
+    button.textContent = cancel;
+    button.style.cssText = "font:inherit;color:#0a84ff;background:none;border:0;padding:6px 0;cursor:pointer";
+    button.addEventListener("click", function () {{ location.href = "https://{PHONE_CANCEL_HOST}/cancel"; }});
+    bar.appendChild(label);
+    bar.appendChild(button);
+    document.body.appendChild(bar);
+    document.body.style.paddingBottom = "64px";
+  }}
+  add();
+  setTimeout(add, 500);
+}})({text}, {cancel});"#
+    )
+}
+
+/// Phones: watches the pages of a web sign-in (see `PhoneWebSignIn`).
+#[cfg_attr(desktop, allow(dead_code))]
+fn phone_sign_in_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("phone-sign-in")
+        .on_navigation(|webview, url| {
+            if url.host_str() == Some(PHONE_CANCEL_HOST) {
+                let app = webview.app_handle().clone();
+                // Not from inside the navigation callback itself.
+                tauri::async_runtime::spawn(async move { finish_phone_web_sign_in(&app, "cancelled") });
+                return false;
+            }
+            if url.host_str() == Some(FILL_ASK_HOST) {
+                let app = webview.app_handle().clone();
+                tauri::async_runtime::spawn(async move { ask_to_fill(&app, "main") });
+                return false;
+            }
+            true
+        })
+        .on_page_load(|webview, payload| {
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let app = webview.app_handle().clone();
+            let url = payload.url().clone();
+            let (base, bar) = {
+                let state = app.state::<PhoneWebSignIn>();
+                let Ok(guard) = state.0.lock() else { return };
+                let Some(sign_in) = guard.as_ref() else { return };
+                (sign_in.base.clone(), phone_cancel_bar_script(&sign_in.bar_text, &sign_in.cancel_text))
+            };
+            if url.scheme() != "https" {
+                return; // the app's own page
+            }
+            let blackboard_host = base.host_str().unwrap_or_default().to_string();
+            let _ = webview.eval(&bar);
+            fill_or_probe(webview, &url, &blackboard_host);
+            // Back on Blackboard: signed in yet?
+            if url.host_str() == Some(blackboard_host.as_str()) {
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(true) = adopt_webview_session(&app, &base).await {
+                        finish_phone_web_sign_in(&app, "done");
+                    }
+                });
+            }
+        })
+        .build()
 }
 
 /// Signs in to Blackboard without a window (phones), with the login just
@@ -1776,6 +2131,7 @@ async fn blackboard_open_sign_in(
     base_url: String,
     login: Option<SavedLogin>,
     login_pages: Vec<String>,
+    fill_prompt: FillPrompt,
     visible: bool,
 ) -> Result<(), String> {
     *app.state::<OneTimeLogin>().0.lock().map_err(|e| e.to_string())? = login;
@@ -1783,8 +2139,10 @@ async fn blackboard_open_sign_in(
         let state = app.state::<SignInPages>();
         let mut pages = state.0.lock().map_err(|e| e.to_string())?;
         pages.allowed = login_pages;
+        pages.prompt = fill_prompt;
         if app.get_webview_window(SIGN_IN_LABEL).is_none() {
             pages.visited.clear();
+            pages.declined.clear();
         }
     }
 
@@ -1803,14 +2161,21 @@ async fn blackboard_open_sign_in(
         .visible(visible)
         // Dev builds only: the page reports what it contains by "navigating" to
         // this address, which is blocked here and printed to the terminal.
-        .on_navigation(|url| {
-            #[cfg(debug_assertions)]
-            if url.host_str() == Some("academics-debug.invalid") {
-                eprintln!("[sign-in debug] {}", url.query().unwrap_or(""));
-                return false;
+        .on_navigation({
+            let app = app.clone();
+            move |url| {
+                #[cfg(debug_assertions)]
+                if url.host_str() == Some("academics-debug.invalid") {
+                    eprintln!("[sign-in debug] {}", url.query().unwrap_or(""));
+                    return false;
+                }
+                if url.host_str() == Some(FILL_ASK_HOST) {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move { ask_to_fill(&app, SIGN_IN_LABEL) });
+                    return false;
+                }
+                true
             }
-            let _ = url;
-            true
         })
         .on_page_load(move |window, payload| {
             #[cfg(debug_assertions)]
@@ -1831,34 +2196,7 @@ async fn blackboard_open_sign_in(
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
                 return;
             }
-            let url = payload.url();
-            let allowed = {
-                let state = window.app_handle().state::<SignInPages>();
-                let Ok(mut pages) = state.0.lock() else { return };
-                if let Some(host) = url.host_str().filter(|h| url.scheme() == "https" && *h != blackboard_host) {
-                    if !pages.visited.iter().any(|v| v == host) {
-                        pages.visited.push(host.to_string());
-                        if pages.visited.len() > 4 {
-                            pages.visited.remove(0);
-                        }
-                    }
-                }
-                may_fill_login(url, &blackboard_host, &pages.allowed)
-            };
-            if !allowed {
-                return;
-            }
-            let one_time = window
-                .app_handle()
-                .state::<OneTimeLogin>()
-                .0
-                .lock()
-                .ok()
-                .and_then(|login| login.clone());
-            if let Some(login) = one_time.or_else(load_saved_login) {
-                let two_step = url.host_str() != Some(blackboard_host.as_str());
-                let _ = window.eval(fill_login_script(&login, two_step));
-            }
+            fill_or_probe(window.as_ref(), payload.url(), &blackboard_host);
         })
         .build()
         .map(|_| ())
@@ -2089,7 +2427,9 @@ pub fn run() {
     let app = builder
         .manage(OneTimeLogin::default())
         .manage(SignInPages::default())
+        .plugin(phone_sign_in_plugin())
         .manage(PhoneSession::default())
+        .manage(PhoneWebSignIn::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -2138,6 +2478,8 @@ pub fn run() {
             blackboard_sign_out,
             blackboard_open_sign_in,
             blackboard_sign_in_direct,
+            blackboard_phone_resume,
+            blackboard_phone_web_sign_in,
             is_phone,
             blackboard_show_sign_in,
             saved_login_username,
