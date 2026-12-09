@@ -199,7 +199,9 @@ const en = {
     "The app uses your Blackboard account to find which course each deadline belongs to. " +
     "Type your university username and password: the app signs in for you.",
   phoneNeedsLogin: "Type your university username and password first.",
-  phoneWrongLogin: "Blackboard didn't accept that username and password. Check them and try again.",
+  phoneWrongLogin:
+    "Blackboard didn't accept that username and password. Check them and try again, or, if your university signs in on its own page (Microsoft, Google…), sign in there.",
+  phoneTryLoginPage: "Sign in on your university's page",
   phoneSignInFailed: (err: string) => `Couldn't sign in: ${err}`,
   rememberLoginPhone: "Remember on this phone (saved in the Keychain)",
   signedOut: "Signed out.",
@@ -525,7 +527,9 @@ const es: Strings = {
     "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
     "Escribe tu usuario y contraseña de la universidad: la app inicia sesión por ti.",
   phoneNeedsLogin: "Escribe primero tu usuario y contraseña de la universidad.",
-  phoneWrongLogin: "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo.",
+  phoneWrongLogin:
+    "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo o, si tu universidad inicia sesión en su propia página (Microsoft, Google…), hazlo ahí.",
+  phoneTryLoginPage: "Iniciar sesión en la página de tu universidad",
   phoneSignInFailed: (err) => `No se pudo iniciar sesión: ${err}`,
   rememberLoginPhone: "Recordar en este teléfono (guardado en el Llavero)",
   signedOut: "Sesión cerrada.",

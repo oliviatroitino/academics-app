@@ -470,6 +470,17 @@ const appContent = document.querySelector<HTMLDivElement>("#app-content")!;
 const blackboardUrlInput = document.querySelector<HTMLInputElement>("#blackboard-url-input")!;
 const signInButton = document.querySelector<HTMLButtonElement>("#sign-in-button")!;
 const signInStatus = document.querySelector<HTMLParagraphElement>("#sign-in-status")!;
+const phoneWebSignInRow = document.querySelector<HTMLDivElement>("#phone-web-sign-in-row")!;
+/** The login typed for the last phone sign-in, for "Sign in on your
+ *  university's page" (not kept anywhere else). */
+let phoneLastLogin: { username: string; password: string } | null = null;
+document.querySelector("#phone-web-sign-in")!.addEventListener("click", async () => {
+  phoneWebSignInRow.hidden = true;
+  signInStatus.textContent = t().signingIn;
+  const login = phoneLastLogin;
+  phoneLastLogin = null;
+  await phoneWebSignIn(blackboardBase(), login, false);
+});
 const signOutButton = document.querySelector<HTMLButtonElement>("#sign-out-button")!;
 const signOutStatus = document.querySelector<HTMLParagraphElement>("#sign-out-status")!;
 const otherAccountsSetting = document.querySelector<HTMLDivElement>("#other-accounts-setting")!;
@@ -1871,6 +1882,7 @@ async function signIn(automatic = false): Promise<void> {
   }
 
   signInButton.disabled = true;
+  phoneWebSignInRow.hidden = true;
   try {
     if (await checkSession().catch(() => false)) {
       enterApp();
@@ -1903,6 +1915,11 @@ async function signIn(automatic = false): Promise<void> {
         await phoneWebSignIn(baseUrl, null, automatic);
         return;
       }
+      if (learnedLoginPages().length > 0) {
+        // This university signs in on its own page: straight there.
+        await phoneWebSignIn(baseUrl, oneTimeLogin, automatic);
+        return;
+      }
       try {
         await invoke("blackboard_sign_in_direct", { baseUrl, login: oneTimeLogin });
         enterApp();
@@ -1911,6 +1928,10 @@ async function signIn(automatic = false): Promise<void> {
         if (code === "OTHER_LOGIN_PAGE") {
           await phoneWebSignIn(baseUrl, oneTimeLogin, automatic);
           return;
+        }
+        if (code === "WRONG_LOGIN") {
+          phoneLastLogin = oneTimeLogin;
+          phoneWebSignInRow.hidden = false;
         }
         signInStatus.textContent =
           code === "WRONG_LOGIN"

@@ -54,6 +54,11 @@
           <button id="sign-in-button" type="button" data-i18n="signInButton"></button>
         </div>
         <p id="sign-in-status" class="hint"></p>
+        <!-- Phones: when Blackboard's own form refuses the login, the
+             university may sign in on its own page (Microsoft, Google…). -->
+        <div class="row" id="phone-web-sign-in-row" hidden>
+          <button id="phone-web-sign-in" class="link-button" type="button" data-i18n="phoneTryLoginPage"></button>
+        </div>
       </section>
 
       <div id="app-content" hidden>
