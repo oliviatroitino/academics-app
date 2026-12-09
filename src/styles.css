@@ -17,8 +17,10 @@
   --radius: 12px;
 }
 
+/* Dark: following the system (Appearance: System), or chosen (Dark).
+   Keep the two lists of colours the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1c1c1e;
     --card-bg: #2c2c2e;
     --text: #f5f5f7;
@@ -29,6 +31,23 @@
     --overdue: #ff453a;
     --today: #ff9f0a;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1c1c1e;
+  --card-bg: #2c2c2e;
+  --text: #f5f5f7;
+  --muted: #a1a1a6;
+  --border: #3a3a3c;
+  --hover: #343437;
+  --accent: #0a84ff;
+  --overdue: #ff453a;
+  --today: #ff9f0a;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {
@@ -415,6 +434,12 @@ body.in-settings #sign-in-gate {
 .reminder-choice input[type="radio"] {
   margin: 0;
   accent-color: var(--accent);
+}
+
+.appearance-choices {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.1rem;
 }
 
 .reminder-choice.unchosen {

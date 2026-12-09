@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
@@ -131,6 +132,39 @@ interface Settings {
   sync_enabled: boolean;
   /** Computers: where downloads go; null: Downloads/Academics. Per device. */
   download_folder: string | null;
+  /** Light or dark, or as the system is. Per device. */
+  appearance: Appearance;
+}
+
+type Appearance = "system" | "light" | "dark";
+
+// Settings → General → Appearance. Also kept in localStorage, so the right
+// colours show from the first frame, before the settings file is read.
+const APPEARANCE_KEY = "appearance";
+
+function applyAppearance(appearance: Appearance): void {
+  if (appearance === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = appearance;
+  localStorage.setItem(APPEARANCE_KEY, appearance);
+  // The window's title bar (computers); phones follow the page.
+  void getCurrentWindow()
+    .setTheme(appearance === "system" ? null : appearance)
+    .catch(() => {});
+}
+
+{
+  const early = localStorage.getItem(APPEARANCE_KEY);
+  if (early === "light" || early === "dark") document.documentElement.dataset.theme = early;
+}
+
+const appearanceInputs = document.querySelectorAll<HTMLInputElement>('input[name="appearance"]');
+for (const input of appearanceInputs) {
+  input.addEventListener("change", async () => {
+    if (!input.checked) return;
+    config.settings.appearance = input.value as Appearance;
+    applyAppearance(config.settings.appearance);
+    await saveConfig();
+  });
 }
 
 function defaultSettings(): Settings {
@@ -139,6 +173,7 @@ function defaultSettings(): Settings {
     check_every: null,
     sync_enabled: true,
     download_folder: null,
+    appearance: "system",
     reminders: defaultReminders(),
   };
 }
@@ -431,6 +466,8 @@ async function loadConfig(): Promise<void> {
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
   config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
+  if (!["system", "light", "dark"].includes(config.settings.appearance)) config.settings.appearance = "system";
+  applyAppearance(config.settings.appearance);
   if (!isReminderSettings(config.settings.reminders)) config.settings.reminders = defaultReminders();
   showAddedInput.checked = config.updates.show_added;
   icsUrlInput.value = config.ics_url ?? "";
@@ -756,6 +793,7 @@ function fillSettings(): void {
   void renderAbout();
   if (devUnlocked()) void renderDev();
   void renderDownloadFolder();
+  for (const input of appearanceInputs) input.checked = input.value === config.settings.appearance;
 }
 
 // Settings → General → Save files in (computers only).
