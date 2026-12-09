@@ -1195,6 +1195,37 @@ button:hover {
   font-weight: 700;
 }
 
+/* One-line rows until tapped: title cut with "…", date and Done on the right. */
+.assignment {
+  cursor: pointer;
+}
+
+.assignment .left {
+  flex: 1 1 auto;
+}
+
+.assignment.compact {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+.assignment.compact .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assignment.compact .course,
+.assignment.compact .notes,
+.assignment.compact .edit-button {
+  display: none;
+}
+
+.assignment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .assignment .notes {
   color: var(--muted);
   font-size: 0.8rem;
@@ -1489,6 +1520,23 @@ html.phone .assignment .edit-button {
 
   .assignment .right .due {
     margin-right: auto;
+  }
+
+  /* One-line rows stay on one line on phones too. */
+  .assignment.compact {
+    flex-wrap: nowrap;
+  }
+
+  .assignment.compact .left {
+    flex: 1 1 auto;
+  }
+
+  .assignment.compact .right {
+    flex: none;
+  }
+
+  .assignment.compact .right .due {
+    margin-right: 0;
   }
 
   /* Month view: coloured dots instead of titles; tap a day for the list. */
