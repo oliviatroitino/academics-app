@@ -278,6 +278,7 @@ const forgetLoginButton = document.querySelector<HTMLButtonElement>("#forget-log
 let savedUsername: string | null = null;
 const matchStatus = document.querySelector<HTMLParagraphElement>("#match-status")!;
 const coursesList = document.querySelector<HTMLDivElement>("#courses-list")!;
+const coursesCount = document.querySelector<HTMLSpanElement>("#courses-count")!;
 const updatesList = document.querySelector<HTMLDivElement>("#updates-list")!;
 const updatesNew = document.querySelector<HTMLSpanElement>("#updates-new")!;
 const showAddedInput = document.querySelector<HTMLInputElement>("#show-added")!;
@@ -496,6 +497,37 @@ window.addEventListener("focus", () => void syncDevices());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void syncDevices();
 });
+
+// --- Collapsible cards ---------------------------------------------------------
+//
+// Tapping a card's title folds it down to the title. Which cards are folded is
+// kept on this device only (each screen has its own room): Courses starts folded.
+
+const FOLDED_KEY = "folded-cards";
+const FOLDED_BY_DEFAULT: Record<string, boolean> = { courses: true };
+
+function foldedCards(): Record<string, boolean> {
+  try {
+    return { ...FOLDED_BY_DEFAULT, ...JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "{}") };
+  } catch {
+    return { ...FOLDED_BY_DEFAULT };
+  }
+}
+
+function setFolded(card: HTMLElement, folded: boolean): void {
+  card.classList.toggle("collapsed", folded);
+  card.querySelector(".card-toggle")?.setAttribute("aria-expanded", String(!folded));
+}
+
+for (const card of document.querySelectorAll<HTMLElement>("[data-card]")) {
+  const name = card.dataset.card!;
+  setFolded(card, foldedCards()[name] ?? false);
+  card.querySelector(".card-toggle")?.addEventListener("click", () => {
+    const folded = !card.classList.contains("collapsed");
+    setFolded(card, folded);
+    localStorage.setItem(FOLDED_KEY, JSON.stringify({ ...foldedCards(), [name]: folded }));
+  });
+}
 
 // --- Helpers -----------------------------------------------------------------
 
@@ -1751,6 +1783,8 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
 
 function renderCourses(): void {
   coursesList.innerHTML = "";
+  const shownCount = config.courses.filter(isShown).length;
+  coursesCount.textContent = shownCount > 0 ? `(${shownCount})` : "";
   if (config.courses.length === 0) {
     const loading = document.createElement("p");
     loading.className = "hint";

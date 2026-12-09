@@ -142,6 +142,42 @@ h1 {
   flex-wrap: wrap;
 }
 
+/* --- Collapsible cards: tap the title to fold a card down to its title. ---- */
+
+.card-toggle {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  border-radius: 6px;
+}
+
+.card-toggle:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 3px;
+}
+
+.card-count {
+  color: var(--muted);
+  font-weight: normal;
+  font-size: 0.85em;
+}
+
+.card-count:empty {
+  display: none;
+}
+
+/* Folded: only the title is left (and the "new" badge, which is inside it). */
+.card.collapsed > :not(.card-header):not(h2),
+.card.collapsed > .card-header > :not(h2) {
+  display: none;
+}
+
+.card.collapsed h2 {
+  margin-bottom: 0;
+}
+
 .sign-in-gate {
   max-width: 500px;
   margin: 3rem auto;
