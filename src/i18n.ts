@@ -254,7 +254,8 @@ const en = {
   hideCourse: "Hide course",
   showCourse: "Show course",
   addProfessor: "Add professor",
-  topics: (n: number) => `Topics (${n})`,
+  topicsDone: (done: number, n: number) => `Topics (${done} of ${n} done)`,
+  topicProgressTitle: "Topics ticked off",
   showPastCourses: (n: number) => `Show hidden courses (${n})`,
   hidePastCourses: "Collapse hidden courses",
 
@@ -541,7 +542,8 @@ const es: Strings = {
   hideCourse: "Ocultar asignatura",
   showCourse: "Mostrar asignatura",
   addProfessor: "Añadir profesor",
-  topics: (n) => `Temas (${n})`,
+  topicsDone: (done, n) => `Temas (${done} de ${n} hechos)`,
+  topicProgressTitle: "Temas marcados como hechos",
   showPastCourses: (n) => `Ver asignaturas ocultas (${n})`,
   hidePastCourses: "Plegar asignaturas ocultas",
 

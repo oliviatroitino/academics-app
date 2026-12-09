@@ -897,7 +897,9 @@ button:hover {
 
 .topics ol {
   margin: 0.4rem 0 0;
-  padding-left: 1.4rem;
+  /* No numbers: the checkbox takes their place (titles carry their own). */
+  list-style: none;
+  padding-left: 0.2rem;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
@@ -906,9 +908,38 @@ button:hover {
 .topic-title {
   font-size: 0.88rem;
   font-weight: 500;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.topic-title input {
+  margin: 0.15rem 0 0;
+  flex-shrink: 0;
+  accent-color: var(--course-color);
+}
+
+.topic-done .topic-title span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.topic-done .topic-description {
+  opacity: 0.6;
+}
+
+/* Topic progress next to a course's name. */
+.topic-progress {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--course-color);
+  white-space: nowrap;
 }
 
 .topic-description {
+  /* Lined up with the title, past the checkbox. */
+  padding-left: calc(13px + 0.4rem);
   color: var(--muted);
   font-size: 0.8rem;
   line-height: 1.35;

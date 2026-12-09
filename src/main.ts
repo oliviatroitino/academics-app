@@ -54,6 +54,8 @@ interface Course {
   color: number | null;
   /** Your own short name for it (Settings → Courses), or null for Blackboard's. */
   nickname: string | null;
+  /** Titles of the topics you've ticked off (synced). */
+  topics_done: string[];
 }
 
 /** As returned by the `blackboard_course_details` command. */
@@ -420,7 +422,10 @@ let editingItem: OwnItem | null = null;
 async function loadConfig(): Promise<void> {
   config = await invoke<AppConfig>("load_config");
   config.own_items ??= [];
-  for (const course of config.courses) course.nickname ??= null;
+  for (const course of config.courses) {
+    course.nickname ??= null;
+    course.topics_done ??= [];
+  }
   rebuildEvents();
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
@@ -528,6 +533,7 @@ function coursePrefs(): Record<string, unknown> {
   for (const course of config.courses) {
     prefs[`course_name:${course.id}`] = course.nickname;
     prefs[`course_color:${course.id}`] = course.color;
+    prefs[`topics_done:${course.id}`] = course.topics_done;
   }
   return prefs;
 }
@@ -547,6 +553,8 @@ function applyLocalSyncable(synced: Syncable): void {
     if (name === null || typeof name === "string") course.nickname = name;
     const color = synced.prefs[`course_color:${course.id}`];
     if (typeof color === "number" && isColor(color)) course.color = color;
+    const done = synced.prefs[`topics_done:${course.id}`];
+    if (Array.isArray(done) && done.every((d) => typeof d === "string")) course.topics_done = done;
   }
   if (isReminderSettings(synced.prefs.reminders)) config.settings.reminders = synced.prefs.reminders;
   const view = synced.prefs.default_view;
@@ -1586,6 +1594,7 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       instructors: old?.instructors ?? [],
       color: old?.color ?? null,
       nickname: old?.nickname ?? null,
+      topics_done: old?.topics_done ?? [],
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
@@ -2578,6 +2587,15 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   const headerRight = document.createElement("div");
   headerRight.className = "course-header-right";
   headerRight.append(count, renderCourseMenuButton(course));
+  const progress = topicProgress(course);
+  if (progress !== null) {
+    // How many of the course's topics you've ticked off.
+    const percent = document.createElement("span");
+    percent.className = "topic-progress";
+    percent.textContent = `${progress} %`;
+    percent.title = t().topicProgressTitle;
+    name.append(" ", percent);
+  }
   header.append(name, headerRight);
   entry.appendChild(header);
 
@@ -2611,15 +2629,30 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
       else topicsOpen.delete(course.id);
     });
     const summary = document.createElement("summary");
-    summary.textContent = t().topics(course.topics.length);
+    summary.textContent = t().topicsDone(topicsDoneCount(course), course.topics.length);
     topics.appendChild(summary);
     const list = document.createElement("ol");
     for (const topic of course.topics) {
       const item = document.createElement("li");
-      const title = document.createElement("div");
-      title.className = "topic-title";
-      title.textContent = topic.title;
-      item.appendChild(title);
+      const done = course.topics_done.includes(topic.title);
+      item.classList.toggle("topic-done", done);
+      // Tick a topic off once you've studied it.
+      const label = document.createElement("label");
+      label.className = "topic-title";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = done;
+      check.addEventListener("change", async () => {
+        course.topics_done = check.checked
+          ? [...course.topics_done.filter((d) => d !== topic.title), topic.title]
+          : course.topics_done.filter((d) => d !== topic.title);
+        await saveConfig();
+        renderAll();
+      });
+      const text = document.createElement("span");
+      text.textContent = topic.title;
+      label.append(check, text);
+      item.appendChild(label);
       if (topic.description) {
         const description = document.createElement("div");
         description.className = "topic-description";
@@ -2632,6 +2665,17 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
     entry.appendChild(topics);
   }
   return entry;
+}
+
+/** Ticked-off topics among the course's current ones. */
+function topicsDoneCount(course: Course): number {
+  return course.topics.filter((topic) => course.topics_done.includes(topic.title)).length;
+}
+
+/** Percentage of the course's topics ticked off, or null if it has none. */
+function topicProgress(course: Course): number | null {
+  if (course.topics.length === 0) return null;
+  return Math.round((topicsDoneCount(course) / course.topics.length) * 100);
 }
 
 function renderCourses(): void {
