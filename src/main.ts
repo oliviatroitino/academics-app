@@ -1669,18 +1669,26 @@ function blackboardBase(): string {
   return "";
 }
 
+/** The question asked before filling the login in on a new login page. */
+function fillPrompt(): { title: string; message: string; fill: string; skip: string } {
+  return {
+    title: t().fillPromptTitle,
+    message: t().fillPromptMessage,
+    fill: t().fillPromptFill,
+    skip: t().fillPromptSkip,
+  };
+}
+
 /** Login pages learned for the current Blackboard site. */
 function learnedLoginPages(): string[] {
   const learned = config.settings.login_pages;
   return learned && learned.site === blackboardBase() ? learned.hosts : [];
 }
 
-const loginPageSetting = document.querySelector<HTMLDivElement>("#login-page-setting")!;
 const loginPageText = document.querySelector<HTMLSpanElement>("#login-page-text")!;
 const loginPageForget = document.querySelector<HTMLButtonElement>("#login-page-forget")!;
 
 function renderLoginPages(): void {
-  loginPageSetting.hidden = isPhone;
   const hosts = learnedLoginPages();
   loginPageText.textContent = hosts.length > 0 ? hosts.join(", ") : t().loginPageNone;
   loginPageForget.hidden = hosts.length === 0;
@@ -1885,26 +1893,31 @@ async function signIn(automatic = false): Promise<void> {
     // Used once after signing in to make the sync key (saved logins are read in Rust).
     pendingSyncPassword = oneTimeLogin?.password ?? null;
 
-    // Phones: the app signs in itself, no Blackboard window.
+    // Phones: the app signs in itself, no Blackboard window. Universities
+    // that sign in on their own page get it shown in the app's window
+    // (phoneWebSignIn), which comes back here when done.
     if (isPhone) {
+      signInStatus.textContent = t().signingIn;
       if (savedUsername === null && oneTimeLogin === null) {
-        signInStatus.textContent = t().phoneNeedsLogin;
+        // Nothing to fill in: you type it on the login page itself.
+        await phoneWebSignIn(baseUrl, null, automatic);
         return;
       }
-      signInStatus.textContent = t().signingIn;
       try {
         await invoke("blackboard_sign_in_direct", { baseUrl, login: oneTimeLogin });
         enterApp();
       } catch (err) {
         const code = String(err);
+        if (code === "OTHER_LOGIN_PAGE") {
+          await phoneWebSignIn(baseUrl, oneTimeLogin, automatic);
+          return;
+        }
         signInStatus.textContent =
           code === "WRONG_LOGIN"
             ? t().phoneWrongLogin
             : code === "NO_LOGIN"
               ? t().phoneNeedsLogin
-              : code === "OTHER_LOGIN_PAGE"
-                ? t().phoneOtherLoginPage
-                : t().phoneSignInFailed(code);
+              : t().phoneSignInFailed(code);
       }
       return;
     }
@@ -1916,6 +1929,7 @@ async function signIn(automatic = false): Promise<void> {
       baseUrl,
       login: oneTimeLogin,
       loginPages: learnedLoginPages(),
+      fillPrompt: fillPrompt(),
       visible,
     });
     signInStatus.textContent = autofill ? t().signingIn : t().signInWaiting;
@@ -1955,6 +1969,52 @@ async function signIn(automatic = false): Promise<void> {
 }
 
 /** Settings → Blackboard → Sign out: back to the sign-in screen. */
+/** How the last phone web sign-in ended, read from the address the app came
+ *  back to ("?signin=done" / "cancelled"); null if it didn't just happen. */
+const phoneSignInOutcome = new URLSearchParams(location.search).get("signin");
+if (phoneSignInOutcome) history.replaceState(null, "", location.pathname);
+
+/** Phones, universities with their own login page: reuses a session left
+ *  from last time, else shows the login page in the app's window. After a
+ *  Cancel, an automatic sign-in doesn't open it again by itself. */
+async function phoneWebSignIn(
+  baseUrl: string,
+  login: { username: string; password: string } | null,
+  automatic: boolean,
+): Promise<void> {
+  if (await invoke<boolean>("blackboard_phone_resume", { baseUrl }).catch(() => false)) {
+    enterApp();
+    return;
+  }
+  if (automatic && phoneSignInOutcome === "cancelled") {
+    signInStatus.textContent = t().phoneSignInCancelled;
+    return;
+  }
+  signInStatus.textContent = t().phoneOpeningLoginPage;
+  try {
+    await invoke("blackboard_phone_web_sign_in", {
+      baseUrl,
+      login,
+      loginPages: learnedLoginPages(),
+      fillPrompt: fillPrompt(),
+      barText: t().phoneSignInBar,
+      cancelText: t().cancel,
+    });
+  } catch (err) {
+    signInStatus.textContent = t().phoneSignInFailed(String(err));
+  }
+}
+
+/** Back from a phone web sign-in that worked: learn the login page. */
+async function learnPhoneLoginPages(): Promise<void> {
+  if (phoneSignInOutcome !== "done") return;
+  const pages = await invoke<string[]>("blackboard_sign_in_pages").catch(() => []);
+  if (pages.length > 0) {
+    config.settings.login_pages = { site: blackboardBase(), hosts: pages };
+    await saveConfig();
+  }
+}
+
 async function signOut(): Promise<void> {
   signOutStatus.textContent = "";
   try {
@@ -3965,6 +4025,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (config.settings.default_view !== "last") config.upcoming_view = config.settings.default_view;
   applyLanguage();
   await refreshSavedLogin();
+  await learnPhoneLoginPages();
   startBackgroundWork();
   showGate(t().signInChecking);
   signInButton.disabled = true;
@@ -3972,9 +4033,15 @@ window.addEventListener("DOMContentLoaded", async () => {
   try {
     if (await checkSession()) {
       enterApp();
+    } else if (
+      isPhone &&
+      (await invoke<boolean>("blackboard_phone_resume", { baseUrl: blackboardBase() }).catch(() => false))
+    ) {
+      // A session left from signing in on the university's own page.
+      enterApp();
     } else {
-      showGate("");
-      signInAutomatically = savedUsername !== null;
+      showGate(phoneSignInOutcome === "cancelled" ? t().phoneSignInCancelled : "");
+      signInAutomatically = savedUsername !== null && phoneSignInOutcome !== "cancelled";
     }
   } catch (err) {
     showGate(t().cantReachBlackboard(String(err)));
