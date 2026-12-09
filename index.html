@@ -59,6 +59,27 @@
         <div class="row" id="phone-web-sign-in-row" hidden>
           <button id="phone-web-sign-in" class="link-button" type="button" data-i18n="phoneTryLoginPage"></button>
         </div>
+        <!-- For universities the app can't sign in to (passkey-only logins):
+             deadlines from the Blackboard calendar link, nothing else. -->
+        <div class="calendar-only">
+          <button id="calendar-only-toggle" class="link-button" type="button" data-i18n="calendarOnlyToggle"></button>
+          <div id="calendar-only-fields" class="login-fields" hidden>
+            <span class="hint" data-i18n="calendarOnlyHint"></span>
+            <form id="calendar-only-form" class="row">
+              <input
+                id="calendar-only-input"
+                type="url"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="https://yourschool.blackboard.com/webapps/calendar/..."
+              />
+              <button type="submit" data-i18n="calendarOnlyContinue"></button>
+            </form>
+            <p id="calendar-only-status" class="hint"></p>
+          </div>
+        </div>
       </section>
 
       <div id="app-content" hidden>

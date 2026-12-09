@@ -213,6 +213,13 @@ const en = {
     "Compartir calendario. Paste the link it gives you below. It's stored only on this computer.",
   save: "Save",
   pasteLinkFirst: "Paste your calendar link first.",
+  calendarOnlyToggle: "Can't sign in? Use only your calendar link",
+  calendarOnlyHint:
+    "If your university's login doesn't work in the app (for example, it only takes a passkey), you can still see your deadlines and get reminders. In Blackboard: Calendario > Ajustes del calendario > the “…” menu > Compartir calendario, and paste the link here. Updates, course names, downloads and sync need signing in.",
+  calendarOnlyContinue: "Continue",
+  calendarOnlyChecking: "Checking the link…",
+  calendarOnlyNotCalendar: "That doesn't look like a calendar link. Copy it again from Compartir calendario.",
+  calendarOnlyFailed: (err: string) => `Couldn't open that link: ${err}`,
 
   upcoming: "Upcoming",
   syncNow: "Sync now",
@@ -541,6 +548,13 @@ const es: Strings = {
     "Compartir calendario. Pega aquí el enlace que te da. Solo se guarda en este ordenador.",
   save: "Guardar",
   pasteLinkFirst: "Primero pega el enlace de tu calendario.",
+  calendarOnlyToggle: "¿No puedes iniciar sesión? Usa solo el enlace de tu calendario",
+  calendarOnlyHint:
+    "Si el inicio de sesión de tu universidad no funciona en la app (por ejemplo, solo acepta una llave de acceso), puedes ver tus entregas y recibir recordatorios igualmente. En Blackboard: Calendario > Ajustes del calendario > menú “…” > Compartir calendario, y pega aquí el enlace. Las novedades, los nombres de los cursos, las descargas y la sincronización necesitan iniciar sesión.",
+  calendarOnlyContinue: "Continuar",
+  calendarOnlyChecking: "Comprobando el enlace…",
+  calendarOnlyNotCalendar: "Eso no parece un enlace de calendario. Cópialo otra vez desde Compartir calendario.",
+  calendarOnlyFailed: (err) => `No se pudo abrir ese enlace: ${err}`,
 
   upcoming: "Próximas entregas",
   syncNow: "Sincronizar",
