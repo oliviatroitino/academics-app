@@ -156,6 +156,32 @@ two pieces reworked.
 - [x] Larger window, two columns on wide windows, spacing and dark mode
 - [x] One-colour menu-bar icon (Mac) and a new app icon in every size
 
+## Settings (in progress, Dec 2026)
+
+A Settings page behind ⚙ in the top bar, one section at a time (tabs on phones).
+Each section is its own branch and PR.
+
+- [x] Fold the main cards by tapping their title; Courses starts folded (#25)
+- [x] General: language, the Upcoming view the app opens in (synced)
+- [x] University & Blackboard: editable university website, saved login with
+      Change login / Forget, how often to check Blackboard (per device, with
+      "when I open the app"), the calendar link backup
+- [x] Mac builds signed with your Apple Development certificate
+      (`npm run build:mac`), so "Always Allow" survives updates
+- [ ] Courses: one row per course with on/off, rename and colour
+- [ ] Reminders: day-before and on-the-day times, on/off, extra rule for exams
+- [ ] Sync between devices: status, last synced, Sync now, turn off here
+- [ ] Dev section, unlocked by tapping the version in About 7 times: test
+      reminder, scheduled reminders, sync log, clear "notified" marks
+- [ ] About (version, check for updates); later Appearance (light/dark) with
+      the aesthetic update
+- [ ] **Sign the GitHub Mac build too:** store the Apple Development
+      certificate (exported `.p12` + its password) as GitHub secrets and pass
+      `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` and
+      `APPLE_SIGNING_IDENTITY` to the Mac job in `build.yml`. Keeps "Always
+      Allow" across updates for friends too. It does not remove the first-launch
+      "Open Anyway" step: only notarising with a paid Developer ID does.
+
 ## Back burner
 
 - [x] **Sync between devices** (done, Dec 2026). Done marks, own items,

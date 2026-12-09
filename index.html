@@ -19,13 +19,9 @@
           <p class="subtitle" data-i18n="appSubtitle"></p>
         </div>
         <div class="header-links">
-          <button id="calendar-link-button" class="link-button" type="button" data-i18n="calendarLink" hidden></button>
           <button id="device-sync-status" class="device-sync-status" type="button" aria-expanded="false" hidden></button>
           <button id="sign-out-button" class="link-button" type="button" data-i18n="signOut" hidden></button>
-          <select id="language-select" class="language-select" data-i18n-title="languageLabel">
-            <option value="en">English</option>
-            <option value="es">Español</option>
-          </select>
+          <button id="settings-button" class="settings-button" type="button" data-i18n-title="settingsTitle" aria-label="Settings" aria-expanded="false"><!-- Gear: Feather "settings" icon (MIT licence, feathericons.com). --><svg class="gear-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         </div>
         <p id="device-sync-detail" class="device-sync-detail" hidden></p>
       </header>
@@ -62,23 +58,6 @@
       </section>
 
       <div id="app-content" hidden>
-        <!-- Set-up only: shown until a calendar link is saved, then reopened
-             from "Calendar link" in the header. -->
-        <section class="card" id="settings-card" hidden>
-          <h2 data-i18n="calendarLink"></h2>
-          <p class="hint" data-i18n="calendarHint"></p>
-          <form id="ics-form" class="row">
-            <input
-              id="ics-url-input"
-              type="url"
-              placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
-              autocomplete="off"
-            />
-            <button type="submit" data-i18n="save"></button>
-          </form>
-          <p id="settings-status" class="hint"></p>
-        </section>
-
         <!-- Side by side on wide windows, stacked on narrow ones. -->
         <div class="columns">
           <section class="card" data-card="upcoming">
@@ -134,6 +113,96 @@
           </div>
         </div>
       </div>
+      <!-- Settings: opened from ⚙ in the header, signed in or not. One section
+           shown at a time; the list of sections is on the left (tabs on phones). -->
+      <section id="settings-page" class="settings-page" hidden>
+        <div class="settings-top">
+          <h2 data-i18n="settingsTitle"></h2>
+          <button id="settings-close" class="link-button" type="button" data-i18n="settingsDone"></button>
+        </div>
+        <div class="settings-layout">
+          <nav class="settings-nav" role="tablist">
+            <button type="button" role="tab" data-section="general" data-i18n="settingsGeneral"></button>
+            <button type="button" role="tab" data-section="blackboard" data-i18n="settingsBlackboard"></button>
+          </nav>
+          <div class="settings-panels">
+            <section class="card settings-panel" data-panel="general" role="tabpanel">
+              <label class="setting">
+                <span class="setting-label" data-i18n="languageLabel"></span>
+                <select id="language-select">
+                  <option value="en">English</option>
+                  <option value="es">Español</option>
+                </select>
+              </label>
+              <label class="setting">
+                <span class="setting-label" data-i18n="defaultViewLabel"></span>
+                <span class="hint" data-i18n="defaultViewHint"></span>
+                <select id="default-view-select">
+                  <option value="last" data-i18n="defaultViewLast"></option>
+                  <option value="list" data-i18n="viewList"></option>
+                  <option value="week" data-i18n="viewWeek"></option>
+                  <option value="month" data-i18n="viewMonth"></option>
+                </select>
+              </label>
+            </section>
+
+            <section class="card settings-panel" data-panel="blackboard" role="tabpanel" hidden>
+              <div class="setting">
+                <span class="setting-label" data-i18n="siteLabel"></span>
+                <span class="hint" data-i18n="siteHint"></span>
+                <form id="site-form" class="row">
+                  <input id="site-input" type="url" placeholder="https://ucjc.blackboard.com" autocomplete="off" />
+                  <button type="submit" data-i18n="save"></button>
+                </form>
+                <p id="site-status" class="hint"></p>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="loginLabel"></span>
+                <p class="hint login-line">
+                  <span id="settings-login-text"></span>
+                  <button id="settings-change-login" class="link-button" type="button"></button>
+                  <button id="settings-forget-login" class="link-button" type="button" data-i18n="forgetLogin"></button>
+                </p>
+                <!-- Change login: replaces the one in the Keychain. -->
+                <form id="change-login-form" class="change-login" hidden>
+                  <input id="change-login-username" type="text" autocomplete="username" data-i18n-placeholder="username" />
+                  <input id="change-login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
+                  <div class="row">
+                    <button type="submit" data-i18n="save"></button>
+                    <button id="change-login-cancel" class="link-button" type="button" data-i18n="cancel"></button>
+                  </div>
+                </form>
+                <p id="login-status" class="hint"></p>
+              </div>
+              <label class="setting">
+                <span class="setting-label" data-i18n="checkEveryLabel"></span>
+                <span class="hint" data-i18n="checkEveryHint"></span>
+                <select id="check-every-select">
+                  <option value="open" data-i18n="checkOnOpen"></option>
+                  <option value="15" data-i18n="check15"></option>
+                  <option value="30" data-i18n="check30"></option>
+                  <option value="60" data-i18n="check60"></option>
+                  <option value="manual" data-i18n="checkManual"></option>
+                </select>
+              </label>
+              <div class="setting">
+                <span class="setting-label" data-i18n="calendarLink"></span>
+                <span class="hint" data-i18n="calendarHint"></span>
+                <form id="ics-form" class="row">
+                  <input
+                    id="ics-url-input"
+                    type="url"
+                    placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
+                    autocomplete="off"
+                  />
+                  <button type="submit" data-i18n="save"></button>
+                </form>
+                <p id="settings-status" class="hint"></p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Add / edit one of your own assignments or exams. -->

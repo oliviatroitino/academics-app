@@ -25,6 +25,9 @@ export interface SyncDoc {
   /** Updates: "Mark all as read" time, and items opened since. */
   read_before: Stamped<string | null>;
   read_ids: Record<string, number>;
+  /** Settings that follow you between devices (e.g. default_view). Missing in
+   *  documents made before v0.10: then empty. */
+  prefs: Record<string, Stamped<unknown>>;
 }
 
 export function emptyDoc(): SyncDoc {
@@ -36,6 +39,7 @@ export function emptyDoc(): SyncDoc {
     professors: {},
     read_before: { value: null, at: 0 },
     read_ids: {},
+    prefs: {},
   };
 }
 
@@ -49,6 +53,8 @@ export interface Syncable {
   professors: Record<string, string | null>;
   read_before: string | null;
   read_ids: string[];
+  /** Synced settings, by name. */
+  prefs: Record<string, unknown>;
 }
 
 function newer<T>(a: Stamped<T> | undefined, b: Stamped<T> | undefined): Stamped<T> | undefined {
@@ -81,6 +87,7 @@ export function mergeDocs(a: SyncDoc, b: SyncDoc): SyncDoc {
     professors: mergeMap(a.professors, b.professors),
     read_before: readBefore,
     read_ids: readIds,
+    prefs: mergeMap(a.prefs ?? {}, b.prefs ?? {}),
   };
 }
 
@@ -127,6 +134,13 @@ export function captureLocal(doc: SyncDoc, local: Syncable, now = Date.now()): S
   }
   for (const id of local.read_ids) if (!(id in next.read_ids)) next.read_ids[id] = now;
 
+  next.prefs ??= {};
+  for (const [name, value] of Object.entries(local.prefs)) {
+    if (JSON.stringify(next.prefs[name]?.value) !== JSON.stringify(value)) {
+      next.prefs[name] = { value, at: now };
+    }
+  }
+
   return next;
 }
 
@@ -150,6 +164,7 @@ export function docToLocal(doc: SyncDoc, known: Record<string, string | null>): 
     professors,
     read_before: doc.read_before.value,
     read_ids: Object.keys(doc.read_ids),
+    prefs: Object.fromEntries(Object.entries(doc.prefs ?? {}).map(([name, e]) => [name, e.value])),
   };
 }
 

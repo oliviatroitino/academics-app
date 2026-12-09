@@ -17,6 +17,31 @@ const en = {
   signOut: "Sign out",
   languageLabel: "Language",
 
+  settingsTitle: "Settings",
+  settingsDone: "Done",
+  settingsGeneral: "General",
+  settingsBlackboard: "University & Blackboard",
+  settingSaved: "Saved.",
+  defaultViewLabel: "Upcoming opens in",
+  defaultViewHint: "The view the app starts in. Same on all your devices.",
+  defaultViewLast: "The last one I used",
+  siteLabel: "University website",
+  siteHint: "Your university's Blackboard address. Changing it asks you to sign in there.",
+  siteChangedSignIn: "University website changed. Sign in to continue.",
+  loginLabel: "Saved login",
+  noSavedLogin: "No login saved on this device.",
+  changeLogin: "Change login",
+  addLogin: "Save a login",
+  loginBothNeeded: "Type both your username and password.",
+  loginSaved: "Login saved. It's used from your next sign-in.",
+  checkEveryLabel: "Check Blackboard for new deadlines and news",
+  checkEveryHint: "Only on this device. It always checks once when the app opens.",
+  checkOnOpen: "When I open the app",
+  check15: "Every 15 minutes",
+  check30: "Every 30 minutes",
+  check60: "Every hour",
+  checkManual: "Only when I press Sync now",
+
   signInTitle: "Sign in to Blackboard",
   signInHint:
     "The app uses your Blackboard account to find which course each deadline belongs to. " +
@@ -58,8 +83,9 @@ const en = {
   syncNow: "Sync now",
   syncing: "Syncing…",
   synced: (time: string) => `Synced ${time}`,
-  syncedDetail: (events: number, minutes: number) =>
-    `${events} ${plural(events, "event", "events")}. Syncs again every ${minutes} minutes.`,
+  syncedDetail: (events: number, minutes: number | null) =>
+    `${events} ${plural(events, "event", "events")}. ` +
+    (minutes === null ? "Checks again when you open the app." : `Checks again every ${minutes} minutes.`),
   syncFailed: (err: string) => `Sync failed: ${err}`,
   addLinkFirst: "Add your calendar link first.",
   noCalendarYet: "No calendar synced yet.",
@@ -181,6 +207,31 @@ const es: Strings = {
   signOut: "Cerrar sesión",
   languageLabel: "Idioma",
 
+  settingsTitle: "Ajustes",
+  settingsDone: "Hecho",
+  settingsGeneral: "General",
+  settingsBlackboard: "Universidad y Blackboard",
+  settingSaved: "Guardado.",
+  defaultViewLabel: "Próximas entregas se abre en",
+  defaultViewHint: "La vista con la que empieza la app. Igual en todos tus dispositivos.",
+  defaultViewLast: "La última que usé",
+  siteLabel: "Web de la universidad",
+  siteHint: "La dirección de Blackboard de tu universidad. Si la cambias, tendrás que iniciar sesión allí.",
+  siteChangedSignIn: "Has cambiado la web de la universidad. Inicia sesión para seguir.",
+  loginLabel: "Inicio de sesión guardado",
+  noSavedLogin: "No hay ningún inicio de sesión guardado en este dispositivo.",
+  changeLogin: "Cambiar",
+  addLogin: "Guardar un inicio de sesión",
+  loginBothNeeded: "Escribe tu usuario y tu contraseña.",
+  loginSaved: "Guardado. Se usará la próxima vez que inicies sesión.",
+  checkEveryLabel: "Buscar entregas y novedades en Blackboard",
+  checkEveryHint: "Solo en este dispositivo. Siempre mira una vez al abrir la app.",
+  checkOnOpen: "Al abrir la app",
+  check15: "Cada 15 minutos",
+  check30: "Cada 30 minutos",
+  check60: "Cada hora",
+  checkManual: "Solo al pulsar Sincronizar",
+
   signInTitle: "Inicia sesión en Blackboard",
   signInHint:
     "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
@@ -223,7 +274,8 @@ const es: Strings = {
   syncing: "Sincronizando…",
   synced: (time) => `Sincronizado a las ${time}`,
   syncedDetail: (events, minutes) =>
-    `${events} ${plural(events, "evento", "eventos")}. Se vuelve a sincronizar cada ${minutes} minutos.`,
+    `${events} ${plural(events, "evento", "eventos")}. ` +
+    (minutes === null ? "Vuelve a mirar al abrir la app." : `Vuelve a mirar cada ${minutes} minutos.`),
   syncFailed: (err) => `Error al sincronizar: ${err}`,
   addLinkFirst: "Primero añade el enlace de tu calendario.",
   noCalendarYet: "Todavía no se ha sincronizado el calendario.",
