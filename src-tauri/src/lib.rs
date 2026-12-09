@@ -753,13 +753,24 @@ async fn blackboard_download(
         }
     }
 
+    // Your chosen folder (Settings → Blackboard), else Downloads/Academics.
     #[cfg(desktop)]
-    let folder = app
-        .path()
-        .download_dir()
-        .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
-        .join("Academics")
-        .join(safe_file_name(&course_name));
+    let chosen = load_config(app.clone())
+        .ok()
+        .and_then(|c| c.settings["download_folder"].as_str().map(std::path::PathBuf::from))
+        .filter(|p| p.is_absolute());
+    #[cfg(desktop)]
+    let folder = match chosen {
+        // Not recreated if it's gone (a renamed folder, an unplugged drive).
+        Some(dir) if !dir.is_dir() => return Err("FOLDER_MISSING".into()),
+        Some(dir) => dir,
+        None => app
+            .path()
+            .download_dir()
+            .map_err(|e| format!("couldn't find the Downloads folder: {e}"))?
+            .join("Academics"),
+    }
+    .join(safe_file_name(&course_name));
     // Already shown as "Academics" in the Files app: no extra folder level.
     #[cfg(mobile)]
     let folder = app
@@ -1812,7 +1823,7 @@ pub fn run() {
     front_banners::enable();
 
     #[cfg_attr(mobile, allow(unused_mut))]
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
 
     #[cfg(desktop)]
     {

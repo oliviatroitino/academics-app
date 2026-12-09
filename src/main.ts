@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
+import { downloadDir, join } from "@tauri-apps/api/path";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import {
   isPermissionGranted,
@@ -125,10 +127,18 @@ interface Settings {
   check_every: CheckEvery | null;
   /** Sync between devices on this device. Per device. */
   sync_enabled: boolean;
+  /** Computers: where downloads go; null: Downloads/Academics. Per device. */
+  download_folder: string | null;
 }
 
 function defaultSettings(): Settings {
-  return { default_view: "last", check_every: null, sync_enabled: true, reminders: defaultReminders() };
+  return {
+    default_view: "last",
+    check_every: null,
+    sync_enabled: true,
+    download_folder: null,
+    reminders: defaultReminders(),
+  };
 }
 
 /** An assignment or exam you added yourself. */
@@ -736,7 +746,41 @@ function fillSettings(): void {
   renderSyncSettings();
   void renderAbout();
   if (devUnlocked()) void renderDev();
+  void renderDownloadFolder();
 }
+
+// Settings → Blackboard → Save files in (computers only).
+
+const downloadFolderSetting = document.querySelector<HTMLDivElement>("#download-folder-setting")!;
+const downloadFolderPath = document.querySelector<HTMLElement>("#download-folder-path")!;
+const downloadFolderDefault = document.querySelector<HTMLButtonElement>("#download-folder-default")!;
+
+async function renderDownloadFolder(): Promise<void> {
+  downloadFolderSetting.hidden = isPhone;
+  if (isPhone) return;
+  const chosen = config.settings.download_folder;
+  downloadFolderPath.textContent = chosen ?? (await join(await downloadDir(), "Academics").catch(() => "Downloads/Academics"));
+  downloadFolderDefault.hidden = chosen === null;
+}
+
+document.querySelector("#download-folder-choose")!.addEventListener("click", async () => {
+  const picked = await openDialog({
+    directory: true,
+    multiple: false,
+    defaultPath: config.settings.download_folder ?? undefined,
+    title: t().downloadFolderChoose,
+  }).catch(() => null);
+  if (typeof picked !== "string") return; // cancelled
+  config.settings.download_folder = picked;
+  await saveConfig();
+  void renderDownloadFolder();
+});
+
+downloadFolderDefault.addEventListener("click", async () => {
+  config.settings.download_folder = null;
+  await saveConfig();
+  void renderDownloadFolder();
+});
 
 // Settings → About, and the developer options it unlocks (tap the version 7
 // times). Developer options are per device (localStorage), off by default.
@@ -3015,6 +3059,11 @@ async function download(item: FeedItem): Promise<void> {
       );
     }
   } catch (err) {
+    if (String(err) === "FOLDER_MISSING") {
+      downloadStatus.set(item.id, t().downloadFolderMissing);
+      renderUpdates();
+      return;
+    }
     if (String(err) === "NOT_SIGNED_IN") {
       downloadStatus.delete(item.id);
       showGate(t().sessionEnded);

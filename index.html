@@ -191,6 +191,16 @@
                   <option value="manual" data-i18n="checkManual"></option>
                 </select>
               </label>
+              <!-- Computers only: phones save into the app's own folder. -->
+              <div class="setting" id="download-folder-setting" hidden>
+                <span class="setting-label" data-i18n="downloadFolderLabel"></span>
+                <span class="hint" data-i18n="downloadFolderHint"></span>
+                <code id="download-folder-path" class="folder-path"></code>
+                <div class="row">
+                  <button id="download-folder-choose" type="button" data-i18n="downloadFolderChoose"></button>
+                  <button id="download-folder-default" class="link-button" type="button" data-i18n="downloadFolderDefault"></button>
+                </div>
+              </div>
               <div class="setting">
                 <span class="setting-label" data-i18n="calendarLink"></span>
                 <span class="hint" data-i18n="calendarHint"></span>
