@@ -81,6 +81,22 @@ interface AppConfig {
   own_items: OwnItem[];
   /** Sync between devices: last synced document and its server version. */
   sync: { doc: SyncDoc; version: number } | null;
+  /** The Settings page's choices (see Settings). */
+  settings: Settings;
+}
+
+/** How often to check Blackboard for new deadlines and news. */
+type CheckEvery = "open" | "15" | "30" | "60" | "manual";
+
+interface Settings {
+  /** The Upcoming view the app opens in; "last": the one you used last. Synced. */
+  default_view: UpcomingView | "last";
+  /** Null: this device's default (phones: on opening; computers: 30 min). Per device. */
+  check_every: CheckEvery | null;
+}
+
+function defaultSettings(): Settings {
+  return { default_view: "last", check_every: null };
 }
 
 /** An assignment or exam you added yourself. */
@@ -194,6 +210,7 @@ let config: AppConfig = {
   language: null,
   updates: emptyUpdatesState(),
   upcoming_view: null,
+  settings: defaultSettings(),
   own_items: [],
   sync: null,
 };
@@ -219,7 +236,6 @@ const topicsOpen = new Set<string>();
 
 const DEFAULT_BLACKBOARD_URL = "https://ucjc.blackboard.com";
 /** How often the calendar is synced while the app is open and signed in. */
-const SYNC_EVERY_MINUTES = 30;
 let autoSyncTimer: number | null = null;
 /** True while a calendar sync is running, so the timer never overlaps one. */
 let syncing = false;
@@ -255,9 +271,23 @@ const icsForm = document.querySelector<HTMLFormElement>("#ics-form")!;
 const icsUrlInput = document.querySelector<HTMLInputElement>("#ics-url-input")!;
 const syncButton = document.querySelector<HTMLButtonElement>("#sync-button")!;
 const syncStatus = document.querySelector<HTMLSpanElement>("#sync-status")!;
-const settingsCard = document.querySelector<HTMLElement>("#settings-card")!;
 const settingsStatus = document.querySelector<HTMLParagraphElement>("#settings-status")!;
-const calendarLinkButton = document.querySelector<HTMLButtonElement>("#calendar-link-button")!;
+const settingsButton = document.querySelector<HTMLButtonElement>("#settings-button")!;
+const settingsPage = document.querySelector<HTMLElement>("#settings-page")!;
+const settingsClose = document.querySelector<HTMLButtonElement>("#settings-close")!;
+const defaultViewSelect = document.querySelector<HTMLSelectElement>("#default-view-select")!;
+const checkEverySelect = document.querySelector<HTMLSelectElement>("#check-every-select")!;
+const siteForm = document.querySelector<HTMLFormElement>("#site-form")!;
+const siteInput = document.querySelector<HTMLInputElement>("#site-input")!;
+const siteStatus = document.querySelector<HTMLParagraphElement>("#site-status")!;
+const settingsLoginText = document.querySelector<HTMLSpanElement>("#settings-login-text")!;
+const settingsForgetLogin = document.querySelector<HTMLButtonElement>("#settings-forget-login")!;
+const settingsChangeLogin = document.querySelector<HTMLButtonElement>("#settings-change-login")!;
+const changeLoginForm = document.querySelector<HTMLFormElement>("#change-login-form")!;
+const changeLoginUsername = document.querySelector<HTMLInputElement>("#change-login-username")!;
+const changeLoginPassword = document.querySelector<HTMLInputElement>("#change-login-password")!;
+const changeLoginCancel = document.querySelector<HTMLButtonElement>("#change-login-cancel")!;
+const loginStatus = document.querySelector<HTMLParagraphElement>("#login-status")!;
 const assignmentsList = document.querySelector<HTMLDivElement>("#assignments-list")!;
 const signInGate = document.querySelector<HTMLElement>("#sign-in-gate")!;
 const appContent = document.querySelector<HTMLDivElement>("#app-content")!;
@@ -311,6 +341,7 @@ async function loadConfig(): Promise<void> {
   rebuildEvents();
   // Settings saved before Updates existed have no (or a partial) state.
   config.updates = { ...emptyUpdatesState(), ...(config.updates ?? {}) };
+  config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
   showAddedInput.checked = config.updates.show_added;
   icsUrlInput.value = config.ics_url ?? "";
   if (assignCourseColors()) await saveConfig();
@@ -378,6 +409,7 @@ function localSyncable(): Syncable {
     professors,
     read_before: config.updates.read_before,
     read_ids: config.updates.read_ids,
+    prefs: { default_view: config.settings.default_view },
   };
 }
 
@@ -391,6 +423,10 @@ function applyLocalSyncable(synced: Syncable): void {
   }
   config.updates.read_before = synced.read_before;
   config.updates.read_ids = synced.read_ids;
+  const view = synced.prefs.default_view;
+  if (view === "last" || view === "list" || view === "week" || view === "month") {
+    config.settings.default_view = view;
+  }
 }
 
 /** After signing in: gets the sync key ready, then syncs. */
@@ -496,6 +532,155 @@ window.addEventListener("focus", () => void syncDevices());
 // Phones don't send "focus" when you come back to the app: this covers them.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void syncDevices();
+});
+
+// --- Settings page -------------------------------------------------------------
+//
+// Opened from ⚙ in the header, in place of the main page (or the sign-in
+// screen). Each choice is saved as soon as it changes.
+
+function openSettings(): void {
+  fillSettings();
+  settingsPage.hidden = false;
+  document.body.classList.add("in-settings");
+  settingsButton.setAttribute("aria-expanded", "true");
+  window.scrollTo(0, 0);
+}
+
+function closeSettings(): void {
+  settingsPage.hidden = true;
+  document.body.classList.remove("in-settings");
+  settingsButton.setAttribute("aria-expanded", "false");
+  siteStatus.textContent = "";
+  settingsStatus.textContent = "";
+  loginStatus.textContent = "";
+  closeChangeLogin();
+}
+
+function showSettingsSection(name: string): void {
+  for (const tab of document.querySelectorAll<HTMLButtonElement>(".settings-nav [data-section]")) {
+    const active = tab.dataset.section === name;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
+  for (const panel of document.querySelectorAll<HTMLElement>(".settings-panel")) {
+    panel.hidden = panel.dataset.panel !== name;
+  }
+}
+
+/** Puts the current values into the page's fields. */
+function fillSettings(): void {
+  defaultViewSelect.value = config.settings.default_view;
+  checkEverySelect.value = checkEvery();
+  siteInput.value = blackboardBase();
+  icsUrlInput.value = config.ics_url ?? "";
+  settingsLoginText.textContent = savedUsername ? t().savedLoginAs(savedUsername) : t().noSavedLogin;
+  settingsForgetLogin.hidden = savedUsername === null;
+  settingsChangeLogin.textContent = savedUsername ? t().changeLogin : t().addLogin;
+  closeChangeLogin();
+}
+
+function closeChangeLogin(): void {
+  changeLoginForm.hidden = true;
+  changeLoginPassword.value = "";
+}
+
+settingsButton.addEventListener("click", () => {
+  if (settingsPage.hidden) openSettings();
+  else closeSettings();
+});
+settingsClose.addEventListener("click", closeSettings);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !settingsPage.hidden && !document.querySelector("dialog[open]")) closeSettings();
+});
+for (const tab of document.querySelectorAll<HTMLButtonElement>(".settings-nav [data-section]")) {
+  tab.addEventListener("click", () => showSettingsSection(tab.dataset.section!));
+}
+showSettingsSection("general");
+
+defaultViewSelect.addEventListener("change", async () => {
+  config.settings.default_view = defaultViewSelect.value as Settings["default_view"];
+  await saveConfig();
+});
+
+checkEverySelect.addEventListener("change", async () => {
+  config.settings.check_every = checkEverySelect.value as CheckEvery;
+  await saveConfig();
+  startAutoSync();
+  renderSyncStatus();
+});
+
+// A new university website: you sign in there (unless already signed in).
+siteForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let site: string;
+  try {
+    site = new URL(siteInput.value.trim()).origin;
+  } catch {
+    siteStatus.textContent = t().signInBadUrl;
+    return;
+  }
+  siteInput.value = site;
+  if (site === blackboardBase()) {
+    siteStatus.textContent = t().settingSaved;
+    return;
+  }
+  config.blackboard_url = site;
+  blackboardUrlInput.value = site;
+  await saveConfig();
+  stopDeviceSync();
+  siteStatus.textContent = t().signInChecking;
+  if (await checkSession().catch(() => false)) {
+    siteStatus.textContent = t().settingSaved;
+    enterApp();
+  } else {
+    closeSettings();
+    showGate(t().siteChangedSignIn);
+  }
+});
+
+settingsChangeLogin.addEventListener("click", () => {
+  changeLoginForm.hidden = false;
+  loginStatus.textContent = "";
+  changeLoginUsername.value = savedUsername ?? "";
+  (savedUsername ? changeLoginPassword : changeLoginUsername).focus();
+});
+changeLoginCancel.addEventListener("click", closeChangeLogin);
+
+// Saves the new login in the Keychain (in place of the old one). A new
+// password also means a new sync key: made now, if you're signed in.
+changeLoginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = changeLoginUsername.value.trim();
+  const password = changeLoginPassword.value;
+  if (!username || !password) {
+    loginStatus.textContent = t().loginBothNeeded;
+    return;
+  }
+  try {
+    await invoke("save_login", { username, password });
+  } catch (err) {
+    loginStatus.textContent = String(err);
+    return;
+  }
+  await refreshSavedLogin();
+  fillSettings();
+  loginStatus.textContent = t().loginSaved;
+  if (!appContent.hidden) {
+    pendingSyncPassword = password;
+    void startDeviceSync();
+  }
+});
+
+settingsForgetLogin.addEventListener("click", async () => {
+  try {
+    await invoke("forget_login");
+  } catch (err) {
+    settingsLoginText.textContent = String(err);
+    return;
+  }
+  await refreshSavedLogin();
+  fillSettings();
 });
 
 // --- Collapsible cards ---------------------------------------------------------
@@ -607,7 +792,6 @@ function showGate(message: string): void {
   // Sync and reminders keep running here: they only need the calendar link.
   appContent.hidden = true;
   signOutButton.hidden = true;
-  calendarLinkButton.hidden = true;
   signInGate.hidden = false;
   signInStatus.textContent = message;
 }
@@ -617,28 +801,50 @@ function enterApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
   signOutButton.hidden = false;
-  // Deadlines come from Blackboard now: no calendar link to set up.
-  calendarLinkButton.hidden = true;
-  settingsCard.hidden = true;
   renderAll();
   void matchCourses();
   void syncCalendar();
   void startDeviceSync();
 }
 
+/** The "Check Blackboard" setting, or this device's default. */
+function checkEvery(): CheckEvery {
+  return config.settings.check_every ?? (isPhone ? "open" : "30");
+}
+
+/** Minutes between checks while the app is open, or null for none. */
+function checkMinutes(): number | null {
+  const every = checkEvery();
+  return every === "open" || every === "manual" ? null : Number(every);
+}
+
 function startAutoSync(): void {
   stopAutoSync();
+  const minutes = checkMinutes();
+  if (minutes === null) return;
   autoSyncTimer = window.setInterval(() => {
     void syncCalendar();
-  }, SYNC_EVERY_MINUTES * 60 * 1000);
+  }, minutes * 60 * 1000);
 }
+
+/** Back in the app (phones pause timers in the background): check again if
+ *  the last check is older than the chosen interval (5 min for "on opening"). */
+function checkOnReturn(): void {
+  if (checkEvery() === "manual" || appContent.hidden || !lastSynced) return;
+  const minutes = checkMinutes() ?? 5;
+  if (Date.now() - lastSynced.getTime() > minutes * 60 * 1000) void syncCalendar();
+}
+window.addEventListener("focus", checkOnReturn);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") checkOnReturn();
+});
 
 function stopAutoSync(): void {
   if (autoSyncTimer !== null) window.clearInterval(autoSyncTimer);
   autoSyncTimer = null;
 }
 
-/** Syncs now and every SYNC_EVERY_MINUTES, signed in to Blackboard or not:
+/** Syncs now and then as often as Settings says, signed in to Blackboard or not:
  *  the calendar link is enough for deadlines and reminders. Started once at
  *  launch and kept running while the app is in the menu bar / tray. */
 function startBackgroundWork(): void {
@@ -979,7 +1185,7 @@ function applyLanguage(): void {
 function renderSyncStatus(): void {
   if (!lastSynced) return;
   syncStatus.textContent = t().synced(formatTime(lastSynced));
-  syncStatus.title = t().syncedDetail(feedEvents.length, SYNC_EVERY_MINUTES);
+  syncStatus.title = t().syncedDetail(feedEvents.length, checkMinutes());
 }
 
 // --- Dates -------------------------------------------------------------------
@@ -2350,14 +2556,8 @@ icsForm.addEventListener("submit", async (e) => {
   }
   config.ics_url = link;
   await saveConfig();
-  settingsStatus.textContent = "";
-  settingsCard.hidden = true;
+  settingsStatus.textContent = t().settingSaved;
   void syncCalendar();
-});
-
-calendarLinkButton.addEventListener("click", () => {
-  settingsCard.hidden = !settingsCard.hidden;
-  if (!settingsCard.hidden) icsUrlInput.focus();
 });
 
 syncButton.addEventListener("click", () => {
@@ -2517,6 +2717,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   isPhone = await invoke<boolean>("is_phone").catch(() => false);
   document.documentElement.classList.toggle("phone", isPhone);
   await loadConfig();
+  // The Upcoming view to open in, unless it's "the one you used last".
+  if (config.settings.default_view !== "last") config.upcoming_view = config.settings.default_view;
   applyLanguage();
   await refreshSavedLogin();
   startBackgroundWork();

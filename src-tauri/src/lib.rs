@@ -97,6 +97,10 @@ pub struct AppConfig {
     /// Shape owned by the frontend (device-sync.ts); the key is in the Keychain.
     #[serde(default)]
     pub sync: Value,
+    /// The Settings page's choices. Shape owned by the frontend (`Settings` in
+    /// main.ts); Rust only stores it.
+    #[serde(default)]
+    pub settings: Value,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
