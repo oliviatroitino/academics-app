@@ -1009,6 +1009,29 @@ button:hover {
   color: var(--muted);
 }
 
+.calendar-only {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+/* Calendar link only: nothing from Blackboard itself. */
+.calendar-only-mode #updates-card,
+.calendar-only-mode [data-card="courses"] {
+  display: none;
+}
+
+/* With both cards gone, the column is empty too: Upcoming takes the width. */
+.calendar-only-mode .column:has(#updates-card) {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .calendar-only-mode .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .saved-login {
   display: flex;
   align-items: baseline;
@@ -1315,6 +1338,10 @@ button:hover {
 }
 
 /* One-line rows until tapped: title cut with "…", date and Done on the right. */
+.assignment:not([aria-expanded]) {
+  cursor: default;
+}
+
 .assignment {
   cursor: pointer;
 }

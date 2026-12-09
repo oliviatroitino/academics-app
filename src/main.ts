@@ -694,7 +694,7 @@ function applyLocalSyncable(synced: Syncable): void {
 async function startDeviceSync(): Promise<void> {
   const password = pendingSyncPassword;
   pendingSyncPassword = null;
-  if (!config.settings.sync_enabled) {
+  if (!config.settings.sync_enabled || calendarOnly()) {
     renderSyncSettings();
     return;
   }
@@ -1731,7 +1731,7 @@ function showGate(message: string): void {
 /** Shows the app for whoever is signed in: if that's not the person whose
  *  data is loaded, switches to theirs first (switchAccount reloads the page). */
 async function enterApp(): Promise<void> {
-  if (await switchAccount()) return;
+  if (!calendarOnly() && (await switchAccount())) return;
   showApp();
 }
 
@@ -1753,6 +1753,12 @@ async function switchAccount(): Promise<boolean> {
     }
     return false;
   }
+  if (config.account === null && config.profiles[key]) {
+    // Nobody loaded (after leaving calendar-link-only): bring theirs back.
+    await loadProfile(key, user.user_name);
+    location.reload();
+    return true;
+  }
   if (config.account === null) {
     // The data already here is this person's, and so are the downloads.
     config.account = key;
@@ -1766,14 +1772,41 @@ async function switchAccount(): Promise<boolean> {
     await saveConfig();
     return false;
   }
-  const current = {} as Record<string, unknown>;
-  for (const field of PROFILE_FIELDS) current[field] = config[field];
-  config.profiles[config.account] = current as Profile;
-  const next = config.profiles[key] ?? emptyProfile();
-  delete config.profiles[key];
+  await loadProfile(key, user.user_name);
+  location.reload();
+  return true;
+}
+
+/** Using the app with only a calendar link (no Blackboard sign-in). */
+function calendarOnly(): boolean {
+  return config.account?.startsWith("calendar|") ?? false;
+}
+
+/** A calendar link's profile key (the link itself stays in the profile). */
+function calendarKey(link: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < link.length; i++) {
+    a = Math.imul(a ^ link.charCodeAt(i), 0x01000193) >>> 0;
+    b = Math.imul(b ^ link.charCodeAt(link.length - 1 - i), 0x811c9dc5) >>> 0;
+  }
+  return `calendar|${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+}
+
+/** Puts the loaded person's data away under their key (if any) and loads
+ *  `key`'s (empty if new; `key` null leaves nobody loaded), then saves
+ *  without syncing. The caller reloads the page. */
+async function loadProfile(key: string | null, name: string | null): Promise<void> {
+  if (config.account !== null) {
+    const current = {} as Record<string, unknown>;
+    for (const field of PROFILE_FIELDS) current[field] = config[field];
+    config.profiles[config.account] = current as Profile;
+  }
+  const next = (key !== null && config.profiles[key]) || emptyProfile();
+  if (key !== null) delete config.profiles[key];
   Object.assign(config, next);
   config.account = key;
-  config.account_name = user.user_name;
+  config.account_name = name;
   stopDeviceSync(false);
   applyingSync = true; // no sync of the half-switched data
   try {
@@ -1781,8 +1814,6 @@ async function switchAccount(): Promise<boolean> {
   } finally {
     applyingSync = false;
   }
-  location.reload();
-  return true;
 }
 
 /** Other accounts with data put away on this device. */
@@ -1793,6 +1824,7 @@ function otherAccountsCount(): number {
 function showApp(): void {
   signInGate.hidden = true;
   appContent.hidden = false;
+  document.documentElement.classList.toggle("calendar-only-mode", calendarOnly());
   renderAll();
   void matchCourses();
   void syncCalendar();
@@ -2040,6 +2072,12 @@ async function signOut(): Promise<void> {
   signOutStatus.textContent = "";
   try {
     await invoke("blackboard_sign_out");
+    if (calendarOnly()) {
+      // Put the calendar's data away; signing in brings the account's back.
+      await loadProfile(null, null);
+      location.reload();
+      return;
+    }
     stopDeviceSync();
     await saveConfig();
     closeSettings();
@@ -2130,7 +2168,7 @@ async function loadCourseDetails(courses: Course[]): Promise<void> {
 }
 
 async function matchCourses(): Promise<void> {
-  if (matching) return;
+  if (matching || calendarOnly()) return;
   matching = true;
   try {
     const fetched = await invoke<BlackboardCourse[]>("blackboard_courses", {
@@ -2208,6 +2246,9 @@ async function fetchDeadlines(): Promise<CalendarEvent[]> {
 /** Deadlines from Blackboard; the old calendar link only as a backup
  *  (signed out, or Blackboard's calendar not answering). */
 async function loadDeadlines(): Promise<CalendarEvent[]> {
+  if (calendarOnly() && config.ics_url) {
+    return parseIcs(await invoke<string>("fetch_text", { url: config.ics_url }));
+  }
   try {
     return await fetchDeadlines();
   } catch (err) {
@@ -2348,12 +2389,19 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
   row.className = "assignment";
   // One line (title cut with "…", date and Done on the right) until tapped;
   // tapping opens the course line, notes and ✎, and tapping again closes it.
-  const expanded = expandedRows.has(event.uid);
+  // Only rows with something to open (a course, your own item's notes and ✎)
+  // open; the rest stay one line (calendar link only, no course matched).
+  const course = courseForEvent(event);
+  const hasDetails = course !== undefined || Boolean(event.ownId);
+  const expanded = hasDetails && expandedRows.has(event.uid);
   row.classList.toggle("compact", !expanded);
-  row.tabIndex = 0;
-  row.setAttribute("aria-expanded", String(expanded));
-  row.title = expanded ? "" : t().rowDetailsHint;
+  if (hasDetails) {
+    row.tabIndex = 0;
+    row.setAttribute("aria-expanded", String(expanded));
+    row.title = expanded ? "" : t().rowDetailsHint;
+  }
   const toggleRow = () => {
+    if (!hasDetails) return;
     const open = !expandedRows.has(event.uid);
     if (open) expandedRows.add(event.uid);
     else expandedRows.delete(event.uid);
@@ -2374,7 +2422,6 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
   else if (group === "overdue") row.classList.add("overdue");
   else if (group === "today") row.classList.add("today");
 
-  const course = courseForEvent(event);
   if (course) row.style.setProperty("--course-color", courseColor(course));
 
   const left = document.createElement("div");
@@ -3344,7 +3391,7 @@ async function notifyUpdates(announcements: Announcement[], grades: GradeChange[
 /** Fetches updates for the current courses. Quietly does nothing when signed out. */
 async function syncUpdates(): Promise<void> {
   const courses = config.courses.filter(isShown);
-  if (updating || courses.length === 0) return;
+  if (updating || courses.length === 0 || calendarOnly()) return;
   updating = true;
   try {
     const fetched = await invoke<CourseUpdates[]>("blackboard_updates", {
@@ -3870,6 +3917,46 @@ async function sendDueReminders(): Promise<void> {
 
 // --- Wiring -----------------------------------------------------------
 
+const calendarOnlyFields = document.querySelector<HTMLDivElement>("#calendar-only-fields")!;
+const calendarOnlyInput = document.querySelector<HTMLInputElement>("#calendar-only-input")!;
+const calendarOnlyStatus = document.querySelector<HTMLParagraphElement>("#calendar-only-status")!;
+
+document.querySelector("#calendar-only-toggle")!.addEventListener("click", () => {
+  calendarOnlyFields.hidden = !calendarOnlyFields.hidden;
+  if (!calendarOnlyFields.hidden) calendarOnlyInput.focus();
+});
+
+document.querySelector("#calendar-only-form")!.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const link = calendarOnlyInput.value.trim();
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    calendarOnlyStatus.textContent = t().pasteLinkFirst;
+    return;
+  }
+  if (url.protocol !== "https:") {
+    calendarOnlyStatus.textContent = t().calendarOnlyNotCalendar;
+    return;
+  }
+  calendarOnlyStatus.textContent = t().calendarOnlyChecking;
+  try {
+    const text = await invoke<string>("fetch_text", { url: link });
+    if (!text.includes("BEGIN:VCALENDAR")) {
+      calendarOnlyStatus.textContent = t().calendarOnlyNotCalendar;
+      return;
+    }
+  } catch (err) {
+    calendarOnlyStatus.textContent = t().calendarOnlyFailed(String(err));
+    return;
+  }
+  await loadProfile(calendarKey(link), null);
+  config.ics_url = link;
+  await saveConfig();
+  location.reload();
+});
+
 icsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const link = icsUrlInput.value.trim();
@@ -4052,7 +4139,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   signInButton.disabled = true;
   let signInAutomatically = false;
   try {
-    if (await checkSession()) {
+    if (calendarOnly()) {
+      void enterApp();
+    } else if (await checkSession()) {
       enterApp();
     } else if (
       isPhone &&

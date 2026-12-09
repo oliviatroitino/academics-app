@@ -206,6 +206,11 @@ Each section is its own branch and PR.
       app's sign-in window: Apple only offers passkeys to browsers and to apps
       the website has linked (associated domains). Use the page's other
       sign-in options (password, Authenticator notification).
+- [x] **Calendar link only:** for universities the app can't sign in to
+      (passkey-only): "Can't sign in? Use only your calendar link" on the
+      sign-in screen. Its own profile; deadlines, reminders, own items and
+      Done marks only (no Updates, Courses, downloads or sync). Sign out
+      puts it away.
 
 ## Back burner
 
