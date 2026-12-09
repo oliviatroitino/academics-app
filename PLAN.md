@@ -168,12 +168,12 @@ Each section is its own branch and PR.
       "when I open the app"), the calendar link backup
 - [x] Mac builds signed with your Apple Development certificate
       (`npm run build:mac`), so "Always Allow" survives updates
-- [ ] Courses: one row per course with on/off, rename and colour
-- [ ] Reminders: day-before and on-the-day times, on/off, extra rule for exams
-- [ ] **Compact List rows:** a toggle (or tap a row) to show each deadline on
+- [x] Courses: one row per course with on/off, rename and colour
+- [x] Reminders: day-before and on-the-day times, on/off, extra rule for exams
+- [x] **Compact List rows:** a toggle (or tap a row) to show each deadline on
       one line: the title cut with "…" when too long, date and time on the
       right; the course line appears only when a row is expanded
-- [ ] Sync between devices: status, last synced, Sync now, turn off here
+- [x] Sync between devices: status, last synced, Sync now, turn off here
 - [ ] Dev section, unlocked by tapping the version in About 7 times: test
       reminder, scheduled reminders, sync log, clear "notified" marks
 - [ ] About (version, check for updates); later Appearance (light/dark) with
