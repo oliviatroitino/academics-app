@@ -57,6 +57,37 @@ interface Course {
   nickname: string | null;
   /** Titles of the topics you've ticked off (synced). */
   topics_done: string[];
+  /** What you add on the course's page (synced), or null if nothing yet. */
+  info: CourseInfo | null;
+  /** Topic title → the day it was covered in class ("YYYY-MM-DD"; synced),
+   *  or null if none. */
+  topic_dates: Record<string, string> | null;
+}
+
+function isTopicDates(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
+  );
+}
+
+/** Your own notes about a course, on its page. */
+interface CourseInfo {
+  email: string;
+  hours: string;
+  room: string;
+  notes: string;
+}
+
+function isCourseInfo(value: unknown): value is CourseInfo {
+  const v = value as CourseInfo;
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    ["email", "hours", "room", "notes"].every((k) => typeof (v as unknown as Record<string, unknown>)[k] === "string")
+  );
 }
 
 /** As returned by the `blackboard_course_details` command. */
@@ -385,7 +416,7 @@ let showPastCourses = false;
 /** Courses whose professors/topics were fetched since the app started. */
 const detailsLoaded = new Set<string>();
 /** Courses whose Topics list is expanded (kept across re-renders). */
-const topicsOpen = new Set<string>();
+
 
 /** Kept only for setups from before the address had to be typed in. */
 const UCJC_BLACKBOARD_URL = "https://ucjc.blackboard.com";
@@ -543,6 +574,8 @@ async function loadConfig(): Promise<void> {
   for (const course of config.courses) {
     course.nickname ??= null;
     course.topics_done ??= [];
+    course.info ??= null;
+    course.topic_dates ??= null;
   }
   rebuildEvents();
   // Settings saved before Updates existed have no (or a partial) state.
@@ -661,6 +694,8 @@ function coursePrefs(): Record<string, unknown> {
     prefs[`course_name:${course.id}`] = course.nickname;
     prefs[`course_color:${course.id}`] = course.color;
     prefs[`topics_done:${course.id}`] = course.topics_done;
+    prefs[`course_info:${course.id}`] = course.info;
+    prefs[`topic_dates:${course.id}`] = course.topic_dates;
   }
   return prefs;
 }
@@ -682,6 +717,10 @@ function applyLocalSyncable(synced: Syncable): void {
     if (typeof color === "number" && isColor(color)) course.color = color;
     const done = synced.prefs[`topics_done:${course.id}`];
     if (Array.isArray(done) && done.every((d) => typeof d === "string")) course.topics_done = done;
+    const info = synced.prefs[`course_info:${course.id}`];
+    if (info === null || isCourseInfo(info)) course.info = info;
+    const dates = synced.prefs[`topic_dates:${course.id}`];
+    if (dates === null || isTopicDates(dates)) course.topic_dates = dates;
   }
   if (isReminderSettings(synced.prefs.reminders)) config.settings.reminders = synced.prefs.reminders;
   const view = synced.prefs.default_view;
@@ -1668,6 +1707,8 @@ function renderAll(): void {
   renderAssignments();
   renderUpdates();
   renderCourses();
+  // Not while typing in it: that would throw away what's being typed.
+  if (openCourseId !== null && !coursePage.contains(document.activeElement)) renderCoursePage();
 }
 
 // --- Calendar sync -----------------------------------------------------------
@@ -2118,6 +2159,14 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
     const v = synced[`course_color:${id}`]?.value;
     return typeof v === "number" && isColor(v) ? v : null;
   };
+  const syncedInfo = (id: string): CourseInfo | null => {
+    const v = synced[`course_info:${id}`]?.value;
+    return isCourseInfo(v) ? v : null;
+  };
+  const syncedDates = (id: string): Record<string, string> | null => {
+    const v = synced[`topic_dates:${id}`]?.value;
+    return isTopicDates(v) ? v : null;
+  };
   const syncedDone = (id: string): string[] => {
     const v = synced[`topics_done:${id}`]?.value;
     return Array.isArray(v) && v.every((d) => typeof d === "string") ? v : [];
@@ -2135,6 +2184,8 @@ function applyBlackboardCourses(fetched: BlackboardCourse[]): void {
       color: old ? old.color : syncedColor(c.id),
       nickname: old ? old.nickname : syncedName(c.id),
       topics_done: old ? old.topics_done : syncedDone(c.id),
+      info: old ? (old.info ?? null) : syncedInfo(c.id),
+      topic_dates: old ? (old.topic_dates ?? null) : syncedDates(c.id),
       gradebook_item_ids: c.gradebook_item_ids,
       code: c.code,
       available: c.available,
@@ -3045,6 +3096,18 @@ function renderCourseMenuButton(course: Course): HTMLDivElement {
 
     const menu = document.createElement("div");
     menu.className = "course-menu";
+    // Show only this course's deadlines (and updates) on the main page.
+    const filter = document.createElement("button");
+    filter.type = "button";
+    const filtered = selectedCourseId === course.id;
+    filter.textContent = filtered ? t().courseUnfilter : t().courseFilter;
+    filter.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeCourseMenus();
+      selectedCourseId = filtered ? null : course.id;
+      renderAll();
+    });
+    menu.appendChild(filter);
     const item = document.createElement("button");
     item.type = "button";
     const shown = isShown(course);
@@ -3118,11 +3181,8 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   entry.style.setProperty("--course-color", courseColor(course));
   if (past) entry.classList.add("past-course");
   if (course.id === selectedCourseId) entry.classList.add("selected");
-  entry.title = t().filterByCourse;
-  entry.addEventListener("click", () => {
-    selectedCourseId = selectedCourseId === course.id ? null : course.id;
-    renderAll();
-  });
+  entry.title = t().courseOpenHint;
+  entry.addEventListener("click", () => openCoursePage(course.id));
 
   const header = document.createElement("div");
   header.className = "course-header";
@@ -3148,38 +3208,21 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
   header.append(name, headerRight);
   entry.appendChild(header);
 
-  // Professor comes from Blackboard; you can overwrite it here. Saved when you
-  // leave the field or press Enter. Emptying it (or typing Blackboard's names
-  // back) returns to Blackboard's value.
-  const professor = document.createElement("input");
-  professor.type = "text";
-  professor.className = "professor-input";
-  professor.placeholder = t().addProfessor;
-  professor.value = professorFor(course) ?? "";
-  professor.addEventListener("click", (e) => e.stopPropagation());
-  professor.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") professor.blur();
-  });
-  professor.addEventListener("change", async () => {
-    const typed = professor.value.trim();
-    course.professor = typed === "" || typed === course.instructors.join(", ") ? null : typed;
-    await saveConfig();
-    renderAll();
-  });
-  entry.appendChild(professor);
+  // The professor and the topics are edited on the course's page.
+  const professor = professorFor(course);
+  if (professor) {
+    const line = document.createElement("div");
+    line.className = "hint course-professor";
+    line.textContent = professor;
+    entry.appendChild(line);
+  }
+  return entry;
+}
 
-  if (course.topics.length > 0) {
-    const topics = document.createElement("details");
-    topics.className = "topics";
-    topics.open = topicsOpen.has(course.id);
-    topics.addEventListener("click", (e) => e.stopPropagation()); // don't filter
-    topics.addEventListener("toggle", () => {
-      if (topics.open) topicsOpen.add(course.id);
-      else topicsOpen.delete(course.id);
-    });
-    const summary = document.createElement("summary");
-    summary.textContent = t().topicsDone(topicsDoneCount(course), course.topics.length);
-    topics.appendChild(summary);
+/** A course's topics, each with a tick box, its description and the date
+ *  it was covered in class. */
+function renderTopicList(course: Course): HTMLOListElement {
+  {
     const list = document.createElement("ol");
     for (const topic of course.topics) {
       const item = document.createElement("li");
@@ -3201,19 +3244,235 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
       const text = document.createElement("span");
       text.textContent = topic.title;
       label.append(check, text);
-      item.appendChild(label);
+      // A date of your choosing (covered in class, to review, planned…; synced).
+      const row = document.createElement("div");
+      row.className = "topic-row";
+      const date = document.createElement("input");
+      date.type = "date";
+      date.className = "topic-date";
+      date.setAttribute("aria-label", t().topicDate(topic.title));
+      date.value = course.topic_dates?.[topic.title] ?? "";
+      // Phones show an empty date box as blank: a calendar icon stands in.
+      const dateWrap = document.createElement("span");
+      dateWrap.className = "topic-date-wrap";
+      dateWrap.classList.toggle("empty", !date.value);
+      // Calendar: Feather "calendar" icon (MIT licence, feathericons.com).
+      dateWrap.innerHTML =
+        '<svg class="topic-date-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+      dateWrap.prepend(date);
+      // Reset in the phone's date picker empties the box: close the picker too.
+      date.addEventListener("input", () => {
+        if (!date.value) date.blur();
+      });
+      date.addEventListener("change", async () => {
+        dateWrap.classList.toggle("empty", !date.value);
+        if (!date.value) date.blur();
+        const dates = { ...(course.topic_dates ?? {}) };
+        if (date.value) dates[topic.title] = date.value;
+        else delete dates[topic.title];
+        course.topic_dates = Object.keys(dates).length > 0 ? dates : null;
+        await saveConfig();
+      });
+      // Title and description on the left, so the text stops before the date.
+      const main = document.createElement("div");
+      main.className = "topic-main";
+      main.appendChild(label);
       if (topic.description) {
         const description = document.createElement("div");
         description.className = "topic-description";
         description.textContent = topic.description;
-        item.appendChild(description);
+        main.appendChild(description);
       }
+      row.append(main, dateWrap);
+      item.appendChild(row);
       list.appendChild(item);
     }
-    topics.appendChild(list);
-    entry.appendChild(topics);
+    return list;
   }
-  return entry;
+}
+
+// --- Course page ---------------------------------------------------------------
+//
+// Opened by tapping a course in Courses, in place of the main page: what's
+// coming up, the topics in full, and what you add yourself (synced).
+
+const coursePage = document.querySelector<HTMLElement>("#course-page")!;
+const coursePageBody = document.querySelector<HTMLDivElement>("#course-page-body")!;
+/** The course whose page is open, if any. */
+let openCourseId: string | null = null;
+/** Whether "Professor and class" is opened up (closed by default). */
+let courseInfoOpen = false;
+
+function openCoursePage(id: string): void {
+  if (openCourseId !== id) courseInfoOpen = false;
+  openCourseId = id;
+  renderCoursePage();
+  coursePage.hidden = false;
+  document.body.classList.add("in-course");
+  window.scrollTo(0, 0);
+}
+
+function closeCoursePage(): void {
+  openCourseId = null;
+  coursePage.hidden = true;
+  document.body.classList.remove("in-course");
+  coursePageBody.innerHTML = "";
+}
+
+document.querySelector("#course-back")!.addEventListener("click", closeCoursePage);
+
+function coursePageCard(title: string): HTMLElement {
+  const card = document.createElement("section");
+  card.className = "card";
+  const h3 = document.createElement("h3");
+  h3.textContent = title;
+  card.appendChild(h3);
+  return card;
+}
+
+function renderCoursePage(): void {
+  const course = config.courses.find((c) => c.id === openCourseId);
+  if (!course) {
+    closeCoursePage();
+    return;
+  }
+  coursePageBody.innerHTML = "";
+  coursePage.style.setProperty("--course-color", courseColor(course));
+
+  const title = document.createElement("h2");
+  title.className = "course-page-title";
+  const dot = document.createElement("span");
+  dot.className = "course-dot";
+  title.append(dot, displayName(course));
+  const progress = topicProgress(course);
+  if (progress !== null) {
+    const percent = document.createElement("span");
+    percent.className = "topic-progress";
+    percent.textContent = `${progress} %`;
+    percent.title = t().topicProgressTitle;
+    title.append(percent);
+  }
+  coursePageBody.appendChild(title);
+
+  const sub = document.createElement("p");
+  sub.className = "hint course-page-sub";
+  if (course.nickname) sub.append(t().courseBlackboardName(course.name), " ");
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "link-button";
+  open.textContent = t().courseOpenBlackboard;
+  open.addEventListener("click", async () => {
+    try {
+      await invoke("blackboard_open_course", { baseUrl: blackboardBase(), courseId: course.id });
+    } catch (err) {
+      open.textContent = String(err);
+    }
+  });
+  sub.appendChild(open);
+  coursePageBody.appendChild(sub);
+
+  // Coming up: this course's deadlines not done yet.
+  const today = startOfToday();
+  const coming = events
+    .filter((e) => !isDone(e) && e.start >= today && courseForEvent(e)?.id === course.id)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const comingCard = coursePageCard(t().courseComingUp);
+  if (coming.length === 0) {
+    const none = document.createElement("p");
+    none.className = "hint";
+    none.textContent = t().nothingDueShort;
+    comingCard.appendChild(none);
+  }
+  for (const event of coming) comingCard.appendChild(renderAssignmentRow(event, groupOf(event)));
+  // Computers: Coming up and Professor and class side by side (info added
+  // below). Phones: Course info is a closed card at the top instead.
+  const top = document.createElement("div");
+  top.className = "course-page-top";
+  top.appendChild(comingCard);
+  coursePageBody.appendChild(top);
+
+  // Topics in full, under both.
+  const topicsCard = coursePageCard(
+    course.topics.length > 0
+      ? t().topicsDone(topicsDoneCount(course), course.topics.length)
+      : t().courseTopics,
+  );
+  if (progress !== null) {
+    const percent = document.createElement("span");
+    percent.className = "topic-progress";
+    percent.textContent = `${progress} %`;
+    topicsCard.querySelector("h3")!.append(" ", percent);
+  }
+  if (course.topics.length === 0) {
+    const none = document.createElement("p");
+    none.className = "hint";
+    none.textContent = t().courseNoTopics;
+    topicsCard.appendChild(none);
+  } else {
+    const wrap = document.createElement("div");
+    wrap.className = "topics";
+    wrap.appendChild(renderTopicList(course));
+    topicsCard.appendChild(wrap);
+  }
+  coursePageBody.appendChild(topicsCard);
+
+  // Professor and class: your own notes, saved when you leave a field.
+  const infoCard = document.createElement("details");
+  infoCard.className = "card course-info-card";
+  infoCard.open = courseInfoOpen;
+  infoCard.addEventListener("toggle", () => {
+    courseInfoOpen = infoCard.open;
+  });
+  const infoSummary = document.createElement("summary");
+  infoSummary.textContent = isPhone ? t().courseInfoToggle : t().courseInfo;
+  infoCard.appendChild(infoSummary);
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = t().courseInfoHint;
+  infoCard.appendChild(hint);
+  const fields = document.createElement("div");
+  fields.className = "course-info-fields";
+
+  const professorLabel = document.createElement("label");
+  professorLabel.append(t().courseProfessor);
+  const professor = document.createElement("input");
+  professor.type = "text";
+  professor.placeholder = t().addProfessor;
+  professor.value = professorFor(course) ?? "";
+  professor.addEventListener("change", async () => {
+    const typed = professor.value.trim();
+    course.professor = typed === "" || typed === course.instructors.join(", ") ? null : typed;
+    await saveConfig();
+    renderCourses();
+  });
+  professorLabel.appendChild(professor);
+  fields.appendChild(professorLabel);
+
+  const field = (key: keyof CourseInfo, label: string, multiline = false, type = "text") => {
+    const wrap = document.createElement("label");
+    wrap.append(label);
+    const input = multiline ? document.createElement("textarea") : document.createElement("input");
+    if (input instanceof HTMLInputElement) {
+      input.type = type;
+      input.autocapitalize = "off";
+    }
+    input.value = course.info?.[key] ?? "";
+    input.addEventListener("change", async () => {
+      const info: CourseInfo = course.info ?? { email: "", hours: "", room: "", notes: "" };
+      info[key] = input.value.trim();
+      course.info = Object.values(info).some((v) => v !== "") ? info : null;
+      await saveConfig();
+    });
+    wrap.appendChild(input);
+    fields.appendChild(wrap);
+  };
+  field("email", t().courseEmail, false, "email");
+  field("hours", t().courseHours);
+  field("room", t().courseRoom);
+  field("notes", t().courseNotes, true);
+  infoCard.appendChild(fields);
+  if (isPhone) coursePageBody.insertBefore(infoCard, top);
+  else top.appendChild(infoCard);
 }
 
 /** Ticked-off topics among the course's current ones. */
