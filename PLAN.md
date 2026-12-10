@@ -217,7 +217,13 @@ Each section is its own branch and PR.
       classroom and notes (synced).
 - [ ] **Files per topic:** attach your own class notes to each topic. Too
       big for the encrypted sync: kept in the topic's folder on each device
-      (inside the per-person downloads folder). Needs its own design.
+      (inside the per-person downloads folder). Design (decided Dec 2026):
+      the topic's own folder (with its Blackboard downloads), a paperclip
+      icon to attach, the title opens the description and the topic's
+      files (open; × deletes after asking).
+- [ ] **Sync topic files between devices:** your attached notes on every
+      device (eventually). Needs storage that fits files (iCloud Drive,
+      the sync server with size limits, or similar): its own design.
 - [x] **Custom card order on the homepage:** Settings → General → Main
       page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
       left (the calendar needs the width), Updates and Courses swap on the

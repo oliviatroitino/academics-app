@@ -437,6 +437,85 @@ html.phone .course-card-actions .topic-download-status {
   text-align: left;
 }
 
+/* A topic's files: under its description once opened. */
+.topic-extra[hidden] {
+  display: none;
+}
+
+.topic-files {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0 0 0 calc(13px + 0.4rem);
+  display: grid;
+  gap: 0.15rem;
+}
+
+.topic-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.topic-file-error {
+  flex-basis: 100%;
+  color: var(--overdue);
+  padding-left: 0.25rem;
+}
+
+.topic-file-error[hidden] {
+  display: none;
+}
+
+.topic-file-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.15rem 0.25rem;
+  background: transparent;
+  color: var(--accent);
+  border: none;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.topic-file-open svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.topic-file-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-file-delete {
+  flex: none;
+  display: inline-flex;
+  padding: 0.2rem;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  line-height: 0;
+}
+
+html.phone .topic-file-open,
+html.phone .topic-file-delete {
+  min-height: 2rem;
+}
+
+.topic-file-count {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
+  margin-left: 0.35rem;
+  align-self: center;
+}
+
 .topic-name.has-description {
   cursor: pointer;
 }

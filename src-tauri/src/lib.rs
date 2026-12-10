@@ -23,6 +23,10 @@ pub struct Topic {
     /// Topics saved before this have none until the course is next read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// The Blackboard folder it's in ("Contenido del curso"), if any: with
+    /// its title, the topic's download folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 /// Everything we know about a single course, beyond what the calendar feed gives us.
@@ -472,6 +476,7 @@ fn topic_from_item(item: &Value) -> Option<Topic> {
         title,
         description: html_to_text(html),
         id: item["id"].as_str().map(str::to_string),
+        parent: None,
     })
 }
 
@@ -551,23 +556,32 @@ async fn blackboard_course_details(
                 .map(|t| t.to_lowercase().contains("contenido"))
                 .unwrap_or(false)
     });
-    let items = match contents_folder.and_then(|f| f["id"].as_str()) {
+    let parent = contents_folder
+        .and_then(|f| f["title"].as_str())
+        .map(|t| t.trim().to_string());
+    let (items, in_folder) = match contents_folder.and_then(|f| f["id"].as_str()) {
         Some(folder_id) => {
             let path = format!(
                 "/learn/api/public/v1/courses/{course_id}/contents/{folder_id}/children?{FIELDS}"
             );
             match get_all_pages(&client, &base, &cookie, &path).await {
-                Ok(children) => children,
+                Ok(children) => (children, true),
                 Err(e) if e == NOT_SIGNED_IN => return Err(e),
-                Err(_) => top_level,
+                Err(_) => (top_level, false),
             }
         }
-        None => top_level,
+        None => (top_level, false),
     };
 
+    // Topics inside the contents folder: their downloads go under it.
+    let parent = if in_folder { parent } else { None };
     Ok(CourseDetails {
         instructors,
-        topics: items.iter().filter_map(topic_from_item).collect(),
+        topics: items
+            .iter()
+            .filter_map(topic_from_item)
+            .map(|topic| Topic { parent: parent.clone(), ..topic })
+            .collect(),
     })
 }
 
@@ -851,6 +865,137 @@ async fn blackboard_course_contents(
             })
         })
         .collect())
+}
+
+// --- Your files per topic ----------------------------------------------------
+//
+// A topic's folder is its course's download folder plus its Blackboard
+// folders (as downloads name them): its downloaded files and the ones you
+// attach live there together. Kept on each device, not synced.
+
+fn topic_dir(app: &AppHandle, course_name: &str, subfolders: &[String]) -> Result<std::path::PathBuf, String> {
+    let mut folder = course_folder(app, course_name)?;
+    for name in subfolders.iter().take(6) {
+        let name = safe_file_name(name);
+        if !name.is_empty() && name != "file" {
+            folder = folder.join(name);
+        }
+    }
+    Ok(folder)
+}
+
+/// A file path inside the topic's folder, refusing anything that leaves it.
+fn topic_file_path(app: &AppHandle, course_name: &str, subfolders: &[String], relative: &str) -> Result<std::path::PathBuf, String> {
+    let relative = std::path::Path::new(relative);
+    if relative.as_os_str().is_empty()
+        || !relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err("unexpected file name".into());
+    }
+    Ok(topic_dir(app, course_name, subfolders)?.join(relative))
+}
+
+#[derive(Debug, Serialize)]
+pub struct TopicFile {
+    /// Its path inside the topic's folder ("Slides/1.pdf").
+    pub path: String,
+    pub name: String,
+}
+
+/// The files in a topic's folder (and its subfolders, a few levels down).
+#[tauri::command]
+fn topic_files(app: AppHandle, course_name: String, subfolders: Vec<String>) -> Result<Vec<TopicFile>, String> {
+    fn walk(dir: &std::path::Path, prefix: &str, depth: u32, out: &mut Vec<TopicFile>) {
+        let Ok(entries) = fs::read_dir(dir) else { return };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name().to_string_lossy().to_lowercase());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                if depth < 3 {
+                    walk(&entry.path(), &path, depth + 1, out);
+                }
+            } else if kind.is_file() && out.len() < 200 {
+                out.push(TopicFile { path, name });
+            }
+        }
+    }
+    let dir = topic_dir(&app, &course_name, &subfolders)?;
+    let mut files = Vec::new();
+    walk(&dir, "", 0, &mut files);
+    Ok(files)
+}
+
+/// Copies files you picked into a topic's folder ("name (2).pdf" if the
+/// name is taken). Returns how many it copied.
+#[tauri::command]
+fn topic_attach(app: AppHandle, course_name: String, subfolders: Vec<String>, paths: Vec<String>) -> Result<u32, String> {
+    let dir = topic_dir(&app, &course_name, &subfolders)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
+    let mut copied = 0;
+    for path in paths {
+        // Phones give file:// addresses; computers plain paths.
+        let source = match Url::parse(&path) {
+            Ok(url) if url.scheme() == "file" => url.to_file_path().map_err(|_| "unexpected file address".to_string())?,
+            _ => std::path::PathBuf::from(&path),
+        };
+        let name = source
+            .file_name()
+            .map(|n| safe_file_name(&n.to_string_lossy()))
+            .filter(|n| !n.is_empty())
+            .ok_or("unexpected file name")?;
+        let stem = std::path::Path::new(&name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = std::path::Path::new(&name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let mut target = dir.join(&name);
+        let mut n = 2;
+        while target.exists() {
+            target = dir.join(format!("{stem} ({n}){ext}"));
+            n += 1;
+        }
+        fs::copy(&source, &target).map_err(|e| format!("couldn't attach {name}: {e}"))?;
+        copied += 1;
+    }
+    Ok(copied)
+}
+
+/// Opens one of a topic's files (phones: in the Files app).
+#[tauri::command]
+fn topic_open_file(app: AppHandle, course_name: String, subfolders: Vec<String>, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let file = topic_file_path(&app, &course_name, &subfolders, &path)?;
+    if !file.is_file() {
+        return Err("that file isn't there anymore".into());
+    }
+    #[cfg(desktop)]
+    {
+        app.opener()
+            .open_path(file.to_string_lossy(), None::<&str>)
+            .map_err(|e| format!("couldn't open it: {e}"))
+    }
+    #[cfg(mobile)]
+    {
+        let link = Url::from_file_path(&file)
+            .map_err(|_| "couldn't open it".to_string())?
+            .as_str()
+            .replacen("file://", "shareddocuments://", 1);
+        app.opener()
+            .open_url(link, None::<&str>)
+            .map_err(|e| format!("couldn't open it: {e}"))
+    }
+}
+
+/// Deletes one of a topic's files (the app asks first).
+#[tauri::command]
+fn topic_delete_file(app: AppHandle, course_name: String, subfolders: Vec<String>, path: String) -> Result<(), String> {
+    let file = topic_file_path(&app, &course_name, &subfolders, &path)?;
+    fs::remove_file(&file).map_err(|e| format!("couldn't delete it: {e}"))
 }
 
 /// Opens a course's download folder (Finder / Explorer; phones: Files).
@@ -2599,6 +2744,10 @@ pub fn run() {
             blackboard_sign_in_is_open,
             blackboard_course_contents,
             blackboard_show_course_folder,
+            topic_files,
+            topic_attach,
+            topic_open_file,
+            topic_delete_file,
             blackboard_sign_in_pages,
             set_tray_labels
         ])
