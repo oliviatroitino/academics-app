@@ -1348,6 +1348,41 @@ html.phone .assignment.compact .due-short {
   margin: 0 0 1rem;
 }
 
+/* Settings → Account */
+.icon-button {
+  padding: 0.15rem 0.3rem;
+  background: transparent;
+  color: var(--accent);
+  line-height: 0;
+}
+
+.account-actions .secondary-button {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.switch-account-list {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+  max-width: 28rem;
+}
+
+.switch-account-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.switch-account-list .site {
+  color: var(--muted);
+}
+
 /* Sign-in screen: the university's short name, ".blackboard.com" fixed. */
 .short-site {
   flex: 1;

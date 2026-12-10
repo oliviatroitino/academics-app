@@ -227,6 +227,13 @@ Each section is its own branch and PR.
       instead of retyping the website and login. Needs one Keychain entry per
       account (today there's a single saved login per device) and a list of
       accounts with their Blackboard site.
+- [x] **Settings → Account:** your login (change password), its login
+      page read-only with ✎, Sign out and Switch account (straight into
+      another saved account). Check Blackboard and the calendar link moved
+      to Sync; What syncs and Privacy to About.
+- [ ] **Test with a second person (CEU):** Switch account both ways, and
+      saved accounts on the phone (adding one with "Use another account",
+      picking each, signing out stays signed out).
 - [ ] **App Store check:** verify whether the app meets the App Store
       rules (and Google Play's, for Android), or what it would take, given
       how much it relies on Blackboard: its name and logo, reading

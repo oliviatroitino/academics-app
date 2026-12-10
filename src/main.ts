@@ -549,9 +549,6 @@ const settingsPage = document.querySelector<HTMLElement>("#settings-page")!;
 const settingsClose = document.querySelector<HTMLButtonElement>("#settings-close")!;
 const defaultViewSelect = document.querySelector<HTMLSelectElement>("#default-view-select")!;
 const checkEverySelect = document.querySelector<HTMLSelectElement>("#check-every-select")!;
-const siteForm = document.querySelector<HTMLFormElement>("#site-form")!;
-const siteInput = document.querySelector<HTMLInputElement>("#site-input")!;
-const siteStatus = document.querySelector<HTMLParagraphElement>("#site-status")!;
 const settingsLoginText = document.querySelector<HTMLSpanElement>("#settings-login-text")!;
 const settingsForgetLogin = document.querySelector<HTMLButtonElement>("#settings-forget-login")!;
 const settingsChangeLogin = document.querySelector<HTMLButtonElement>("#settings-change-login")!;
@@ -1140,7 +1137,6 @@ function closeSettings(): void {
   settingsPage.hidden = true;
   document.body.classList.remove("in-settings");
   settingsButton.setAttribute("aria-expanded", "false");
-  siteStatus.textContent = "";
   settingsStatus.textContent = "";
   loginStatus.textContent = "";
   closeChangeLogin();
@@ -1164,11 +1160,16 @@ function fillSettings(): void {
   renderCardOrder();
   defaultViewSelect.value = config.settings.default_view;
   checkEverySelect.value = checkEvery();
-  siteInput.value = blackboardBase();
   icsUrlInput.value = config.ics_url ?? "";
-  settingsLoginText.textContent = savedUsername ? t().savedLoginAs(savedUsername) : t().noSavedLogin;
-  settingsForgetLogin.hidden = savedUsername === null;
-  settingsChangeLogin.textContent = savedUsername ? t().changeLogin : t().addLogin;
+  // Your login and its university (changing either means another account).
+  const university = blackboardBase() ? siteHost(blackboardBase()) : "";
+  settingsLoginText.textContent = savedUsername
+    ? university
+      ? `${savedUsername} · ${university}`
+      : savedUsername
+    : t().noSavedLogin;
+  settingsChangeLogin.textContent = savedUsername ? t().changePassword : t().addLogin;
+  renderSwitchAccounts();
   closeChangeLogin();
   renderSettingsCourses();
   fillReminderSettings();
@@ -1919,39 +1920,70 @@ checkEverySelect.addEventListener("change", async () => {
   renderSyncStatus();
 });
 
-// A new university website: you sign in there (unless already signed in).
-siteForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  let site: string;
-  try {
-    site = new URL(siteInput.value.trim()).origin;
-  } catch {
-    siteStatus.textContent = t().signInBadUrl;
-    return;
+/** Settings → Account: the other saved accounts, to switch to in one step. */
+const switchAccountButton = document.querySelector<HTMLButtonElement>("#switch-account-button")!;
+const switchAccountList = document.querySelector<HTMLDivElement>("#switch-account-list")!;
+
+function otherSavedAccounts(): SavedAccount[] {
+  const site = blackboardBase();
+  return config.saved_accounts.filter((a) => !(a.site === site && a.username === savedUsername));
+}
+
+function renderSwitchAccounts(): void {
+  const others = otherSavedAccounts();
+  switchAccountButton.hidden = others.length === 0 || calendarOnly();
+  switchAccountList.hidden = true;
+  switchAccountList.innerHTML = "";
+  for (const account of others) {
+    const button = document.createElement("button");
+    button.type = "button";
+    const name = document.createElement("span");
+    name.textContent = account.username;
+    const site = document.createElement("span");
+    site.className = "site";
+    site.textContent = siteHost(account.site);
+    button.append(name, site);
+    button.addEventListener("click", () => void switchToAccount(account));
+    switchAccountList.appendChild(button);
   }
-  siteInput.value = site;
-  if (site === blackboardBase()) {
-    siteStatus.textContent = t().settingSaved;
-    return;
-  }
-  config.blackboard_url = site;
-  blackboardUrlInput.value = site;
-  await saveConfig();
-  stopDeviceSync();
-  siteStatus.textContent = t().signInChecking;
-  if (await checkSession().catch(() => false)) {
-    siteStatus.textContent = t().settingSaved;
-    enterApp();
-  } else {
-    closeSettings();
-    showGate(t().siteChangedSignIn);
-  }
+}
+
+switchAccountButton.addEventListener("click", () => {
+  switchAccountList.hidden = !switchAccountList.hidden;
 });
+
+/** Signs out and straight in as another saved account (the app then
+ *  reloads with that person's data). */
+async function switchToAccount(account: SavedAccount): Promise<void> {
+  signOutStatus.textContent = t().signingIn;
+  try {
+    await invoke("use_saved_account", { site: account.site, username: account.username });
+  } catch {
+    config.saved_accounts = config.saved_accounts.filter((a) => a !== account);
+    await saveConfig();
+    signOutStatus.textContent = t().savedAccountGone;
+    renderSwitchAccounts();
+    return;
+  }
+  await invoke("blackboard_sign_out").catch(() => {});
+  stopDeviceSync();
+  config.blackboard_url = account.site;
+  config.settings.signed_out = false;
+  await saveConfig();
+  blackboardUrlInput.value = account.site;
+  closeSettings();
+  showGate(t().signingIn);
+  await refreshSavedLogin();
+  void signIn();
+}
 
 settingsChangeLogin.addEventListener("click", () => {
   changeLoginForm.hidden = false;
   loginStatus.textContent = "";
   changeLoginUsername.value = savedUsername ?? "";
+  // A saved login: only its password changes (another username is another
+  // account: Switch account, or Use another account when signing in).
+  changeLoginUsername.hidden = savedUsername !== null;
   (savedUsername ? changeLoginPassword : changeLoginUsername).focus();
 });
 changeLoginCancel.addEventListener("click", closeChangeLogin);
@@ -2123,13 +2155,23 @@ function learnedLoginPages(): string[] {
 const loginPageText = document.querySelector<HTMLSpanElement>("#login-page-text")!;
 const loginPageForget = document.querySelector<HTMLButtonElement>("#login-page-forget")!;
 
+const loginPageLine = document.querySelector<HTMLParagraphElement>("#login-page-line")!;
+
+/** The university's login page, read-only: learned ones with ✎ to forget
+ *  them (universities do change them); UCJC's is built in. */
 function renderLoginPages(): void {
   const hosts = learnedLoginPages();
-  loginPageText.textContent = hosts.length > 0 ? hosts.join(", ") : t().loginPageNone;
+  const builtIn = siteHost(blackboardBase()) === "ucjc";
+  loginPageLine.hidden = hosts.length === 0 && !builtIn;
+  loginPageText.textContent =
+    hosts.length > 0 ? t().loginPageIs(hosts.join(", ")) : builtIn ? t().loginPageBuiltIn("ucjc.edu") : "";
   loginPageForget.hidden = hosts.length === 0;
 }
 
 loginPageForget.addEventListener("click", async () => {
+  const hosts = learnedLoginPages().join(", ");
+  const yes = await ask(t().loginPageForgetAsk(hosts), { title: t().loginPageEdit, kind: "info" });
+  if (!yes) return;
   config.settings.login_pages = null;
   await saveConfig();
   renderLoginPages();
