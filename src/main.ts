@@ -38,6 +38,20 @@ interface Topic {
   description: string;
   /** Its Blackboard content id (where its files are), if known. */
   id?: string;
+  /** The Blackboard folder it's in ("Contenido del curso"), if any. */
+  parent?: string;
+}
+
+interface TopicFile {
+  /** Inside the topic's folder ("Slides/1.pdf"). */
+  path: string;
+  name: string;
+}
+
+/** A topic's folders inside its course's download folder: as its last
+ *  download found them, else its Blackboard folder and its title. */
+function topicFolderPath(course: Course, topic: Topic): string[] {
+  return topicFolders.get(downloadKey(course, topic)) ?? (topic.parent ? [topic.parent, topic.title] : [topic.title]);
 }
 
 interface Course {
@@ -1708,6 +1722,8 @@ async function downloadEverything(course: Course, topic?: Topic): Promise<void> 
   state.running = false;
   state.stopping = false;
   show();
+  if (topic) void topicFileRefreshers.get(key)?.();
+  else for (const t2 of course.topics) void topicFileRefreshers.get(downloadKey(course, t2))?.();
 }
 
 /** Each downloaded topic's folders inside the course's download folder. */
@@ -1791,6 +1807,74 @@ function downloadControls(course: Course, topic?: Topic): { button: HTMLButtonEl
   topicDownloadViews.set(key, { button: download, status, open: openFolder, text: statusText });
   showTopicDownload(key);
   return { button: download, status };
+}
+
+/** Redraws a topic's file list (after a download or an attach). */
+const topicFileRefreshers = new Map<string, () => Promise<void>>();
+
+function errorLine(text: string): HTMLLIElement {
+  const li = document.createElement("li");
+  li.className = "hint";
+  li.textContent = text;
+  return li;
+}
+
+/** Lists a topic's files: tap to open, × to delete (asks first). */
+async function renderTopicFiles(
+  course: Course,
+  topic: Topic,
+  list: HTMLUListElement,
+  count: HTMLSpanElement,
+  onCount: (n: number) => void,
+): Promise<void> {
+  const where = { courseName: displayName(course), subfolders: topicFolderPath(course, topic) };
+  let files: TopicFile[] = [];
+  try {
+    files = await invoke<TopicFile[]>("topic_files", where);
+  } catch {
+    files = [];
+  }
+  count.textContent = files.length > 0 ? t().topicFileCount(files.length) : "";
+  onCount(files.length);
+  list.replaceChildren();
+  for (const file of files) {
+    const li = document.createElement("li");
+    li.className = "topic-file";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "topic-file-open";
+    open.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>';
+    const name = document.createElement("span");
+    name.textContent = file.path;
+    open.appendChild(name);
+    open.title = file.path;
+    open.addEventListener("click", async () => {
+      try {
+        await invoke("topic_open_file", { ...where, path: file.path });
+      } catch (err) {
+        name.textContent = `${file.path}: ${String(err)}`;
+      }
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "topic-file-delete";
+    remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    remove.title = t().topicFileDelete;
+    remove.setAttribute("aria-label", t().topicFileDeleteNamed(file.name));
+    remove.addEventListener("click", async () => {
+      const yes = await ask(t().topicFileDeleteAsk(file.name), { title: t().topicFileDelete, kind: "warning" });
+      if (!yes) return;
+      try {
+        await invoke("topic_delete_file", { ...where, path: file.path });
+      } catch (err) {
+        name.textContent = `${file.path}: ${String(err)}`;
+        return;
+      }
+      await renderTopicFiles(course, topic, list, count, onCount);
+    });
+    li.append(open, remove);
+    list.appendChild(li);
+  }
 }
 
 /** Topics whose description is opened up on the course page (closed by default). */
@@ -3756,37 +3840,88 @@ function renderTopicList(course: Course): HTMLOListElement {
       head.className = "topic-title";
       head.append(label, text);
       main.appendChild(head);
+      // Opened by the title: the description and the topic's files.
+      const extra = document.createElement("div");
+      extra.className = "topic-extra";
+      extra.hidden = !openTopics.has(key);
       if (topic.description) {
         const description = document.createElement("div");
         description.className = "topic-description";
         description.textContent = topic.description;
-        const open = openTopics.has(key);
-        description.hidden = !open;
-        text.classList.add("has-description");
-        text.tabIndex = 0;
-        text.setAttribute("role", "button");
-        text.setAttribute("aria-expanded", String(open));
-        const toggle = () => {
-          const opening = !openTopics.has(key);
-          if (opening) openTopics.add(key);
-          else openTopics.delete(key);
-          description.hidden = !opening;
-          text.setAttribute("aria-expanded", String(opening));
-        };
-        text.addEventListener("click", toggle);
-        text.addEventListener("keydown", (e) => {
-          if (e.key !== "Enter" && e.key !== " ") return;
-          e.preventDefault();
-          toggle();
-        });
-        main.appendChild(description);
+        extra.appendChild(description);
       }
+      const filesList = document.createElement("ul");
+      filesList.className = "topic-files";
+      extra.appendChild(filesList);
+      main.appendChild(extra);
+      const count = document.createElement("span");
+      count.className = "topic-file-count";
+      head.appendChild(count);
+      let toggleable = false;
+      const setToggleable = (yes: boolean) => {
+        toggleable = yes;
+        text.classList.toggle("has-description", yes);
+        if (yes) {
+          text.tabIndex = 0;
+          text.setAttribute("role", "button");
+          text.setAttribute("aria-expanded", String(openTopics.has(key)));
+        } else {
+          text.removeAttribute("tabindex");
+          text.removeAttribute("role");
+          text.removeAttribute("aria-expanded");
+        }
+      };
+      const toggle = () => {
+        if (!toggleable) return;
+        const opening = !openTopics.has(key);
+        if (opening) openTopics.add(key);
+        else openTopics.delete(key);
+        extra.hidden = !opening;
+        text.setAttribute("aria-expanded", String(opening));
+      };
+      text.addEventListener("click", toggle);
+      text.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        toggle();
+      });
+      setToggleable(Boolean(topic.description));
+      const refreshFiles = () =>
+        renderTopicFiles(course, topic, filesList, count, (n) => setToggleable(Boolean(topic.description) || n > 0));
+      topicFileRefreshers.set(key, refreshFiles);
+      void refreshFiles();
       // Its files: a download icon beside the date (into the course's folder).
       const { button: download, status } = downloadControls(course, topic);
       main.appendChild(status);
+      // Attach your own files (class notes…) into the topic's folder.
+      const attach = document.createElement("button");
+      attach.type = "button";
+      attach.className = "topic-download topic-attach";
+      attach.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
+      attach.title = t().topicAttach;
+      attach.setAttribute("aria-label", t().topicAttach);
+      attach.addEventListener("click", async () => {
+        const picked = await openDialog({ multiple: true, title: t().topicAttach });
+        const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+        if (paths.length === 0) return;
+        try {
+          await invoke<number>("topic_attach", {
+            courseName: displayName(course),
+            subfolders: topicFolderPath(course, topic),
+            paths,
+          });
+          openTopics.add(key);
+          extra.hidden = false;
+          await refreshFiles();
+        } catch (err) {
+          filesList.replaceChildren(errorLine(String(err)));
+          openTopics.add(key);
+          extra.hidden = false;
+        }
+      });
       const actions = document.createElement("div");
       actions.className = "topic-actions";
-      actions.append(dateWrap, download);
+      actions.append(dateWrap, attach, download);
       row.append(main, actions);
       item.appendChild(row);
       list.appendChild(item);
