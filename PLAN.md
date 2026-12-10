@@ -236,13 +236,15 @@ Each section is its own branch and PR.
       card's height); notes and the course line use the card's full width
       below (#59). Phones: dd/mm on closed cards, the full date when
       opened; Feather pencil instead of the tiny ✎.
-- [ ] **Downloads per topic on the course page:** a download icon next to
+- [x] **Downloads per topic on the course page:** a download icon next to
       each topic's date downloads its files; the checkbox marks it done;
-      clicking the topic's title opens/closes its description. Pairs with
-      "Files per topic".
-- [ ] **Test with a second person (CEU):** Switch account both ways, and
+      clicking the topic's title opens/closes its description (#60). Also
+      Show in Finder (the topic's own folder) and Download all on the
+      Topics card.
+- [x] **Test with a second person:** Switch account both ways, and
       saved accounts on the phone (adding one with "Use another account",
-      picking each, signing out stays signed out).
+      picking each, signing out stays signed out). Done with a U-tad
+      account (Dec 2026).
 - [x] **App Store check:** done Dec 2026, see "Publishing" below.
 
 ## Publishing: App Store, TestFlight, Google Play
