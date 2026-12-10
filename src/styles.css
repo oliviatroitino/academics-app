@@ -322,6 +322,123 @@ body.in-course #app-content {
 .course-page .topic-description {
   text-align: justify;
   hyphens: auto;
+  /* Opened on purpose: shown in full. */
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  margin-top: 0.2rem;
+}
+
+.course-page .topic-description[hidden] {
+  display: none;
+}
+
+/* The date and the download icon, on the right of each topic. */
+.topic-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.topic-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.4rem;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  line-height: 0;
+}
+
+.topic-download.running {
+  color: var(--muted);
+}
+
+html.phone .topic-download {
+  min-width: 2.4rem;
+  min-height: 1.9rem;
+}
+
+html.phone .topic-download svg {
+  width: 18px;
+  height: 18px;
+}
+
+.topic-download-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  padding-left: calc(13px + 0.4rem);
+  margin-top: 0.2rem;
+}
+
+.topic-download-status[hidden] {
+  display: none;
+}
+
+.topic-open-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.topic-open-folder[hidden] {
+  display: none;
+}
+
+/* Course page: a card's title with an action on the right (Download all). */
+.course-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.course-page .course-card-header h3 {
+  margin: 0;
+}
+
+.course-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.course-card-actions .topic-download-status {
+  padding-left: 0;
+  margin-top: 0;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* Phones: the result on its own line under the title and icon. */
+html.phone .course-card-header {
+  flex-wrap: wrap;
+}
+
+html.phone .course-card-actions {
+  display: contents;
+}
+
+html.phone .course-card-actions .topic-download-status {
+  order: 3;
+  flex-basis: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.topic-name.has-description {
+  cursor: pointer;
 }
 
 /* Just wide enough for the date (inputs otherwise stretch to fill the row). */
@@ -1162,13 +1279,17 @@ html.phone .assignment.compact .due-short {
   cursor: pointer;
 }
 
+.topic-check {
+  display: inline-flex;
+}
+
 .topic-title input {
   margin: 0.15rem 0 0;
   flex-shrink: 0;
   accent-color: var(--course-color);
 }
 
-.topic-done .topic-title span {
+.topic-done .topic-title .topic-name {
   color: var(--muted);
   text-decoration: line-through;
 }

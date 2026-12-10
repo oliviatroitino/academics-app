@@ -19,6 +19,10 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 pub struct Topic {
     pub title: String,
     pub description: String,
+    /// Its Blackboard content id (a folder, usually): where its files are.
+    /// Topics saved before this have none until the course is next read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 /// Everything we know about a single course, beyond what the calendar feed gives us.
@@ -457,6 +461,7 @@ fn topic_from_item(item: &Value) -> Option<Topic> {
     Some(Topic {
         title,
         description: html_to_text(html),
+        id: item["id"].as_str().map(str::to_string),
     })
 }
 
@@ -840,11 +845,28 @@ async fn blackboard_course_contents(
 
 /// Opens a course's download folder (Finder / Explorer; phones: Files).
 #[tauri::command]
-fn blackboard_show_course_folder(app: AppHandle, course_name: String) -> Result<(), String> {
+fn blackboard_show_course_folder(
+    app: AppHandle,
+    course_name: String,
+    // A topic's Blackboard folders inside the course (as downloads name
+    // them): opens the deepest one that exists.
+    subfolders: Option<Vec<String>>,
+) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let folder = course_folder(&app, &course_name)?;
+    let mut folder = course_folder(&app, &course_name)?;
     if !folder.is_dir() {
         return Err("nothing downloaded yet".into());
+    }
+    for name in subfolders.unwrap_or_default().iter().take(6) {
+        let name = safe_file_name(name);
+        if name.is_empty() || name == "file" {
+            continue;
+        }
+        let next = folder.join(name);
+        if !next.is_dir() {
+            break;
+        }
+        folder = next;
     }
     #[cfg(desktop)]
     {
