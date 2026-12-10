@@ -231,6 +231,10 @@ Each section is its own branch and PR.
       page read-only with ✎, Sign out and Switch account (straight into
       another saved account). Check Blackboard and the calendar link moved
       to Sync; What syncs and Privacy to About.
+- [ ] **Deadline cards layout (all of them, for consistency):** the date,
+      ✎ and Done fixed at the top beside the title (not centred on the
+      card's height); notes and the course line use the card's full width
+      below.
 - [ ] **Downloads per topic on the course page:** each topic's files
       downloadable from its row (e.g. the checkbox marks it done, clicking
       the topic's name downloads its files). Pairs with "Files per topic".
