@@ -28,7 +28,15 @@
       <section class="card sign-in-gate" id="sign-in-gate">
         <h2 data-i18n="signInTitle"></h2>
         <p class="hint" data-i18n="signInHint"></p>
-        <div class="row">
+        <!-- Logins saved on this device: pick one (no typing). -->
+        <div id="saved-accounts" class="saved-accounts" hidden>
+          <span class="setting-label" data-i18n="savedAccountsLabel"></span>
+          <div id="saved-accounts-list" class="reminder-choices" role="radiogroup"></div>
+          <button id="another-account-button" class="link-button" type="button" data-i18n="anotherAccount"></button>
+        </div>
+        <!-- Typing a login: with none saved, or after "Use another account". -->
+        <p class="hint" id="sign-in-type-hint" data-i18n="signInTypeHint"></p>
+        <div class="row" id="site-row">
           <input
             id="blackboard-url-input"
             type="url"
@@ -50,6 +58,7 @@
           <span id="saved-login-text"></span>
           <button id="forget-login-button" class="link-button" type="button" data-i18n="forgetLogin"></button>
         </p>
+        <button id="saved-accounts-back" class="link-button" type="button" data-i18n="backToSavedAccounts" hidden></button>
         <div class="row">
           <button id="sign-in-button" type="button" data-i18n="signInButton"></button>
         </div>

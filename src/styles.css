@@ -1348,6 +1348,40 @@ html.phone .assignment.compact .due-short {
   margin: 0 0 1rem;
 }
 
+/* Sign-in screen: the logins saved on this device. */
+.saved-accounts {
+  margin-top: 0.75rem;
+}
+
+/* Name on the left; the university and Forget lined up on the right. */
+.saved-accounts .saved-account {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4rem auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.saved-account .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-account .site {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.saved-account .link-button {
+  justify-self: end;
+}
+
+#another-account-button,
+#saved-accounts-back {
+  margin-top: 0.6rem;
+}
+
 .calendar-only {
   margin-top: 1.25rem;
   padding-top: 0.75rem;

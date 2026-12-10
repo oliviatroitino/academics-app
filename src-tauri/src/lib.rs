@@ -124,6 +124,10 @@ pub struct AppConfig {
     /// the app (account key → their fields). Shape owned by the frontend.
     #[serde(default)]
     pub profiles: Value,
+    /// Logins saved on this device, without passwords (those are in the
+    /// Keychain): [{ site, username }]. Shape owned by the frontend.
+    #[serde(default)]
+    pub saved_accounts: Value,
 }
 
 /// Where we store config.json: Tauri's per-OS "app data" directory
@@ -1575,25 +1579,96 @@ fn load_saved_login() -> Option<SavedLogin> {
     None
 }
 
-/// The saved username, if a login is saved (the password never leaves Rust).
-#[tauri::command]
-fn saved_login_username() -> Option<String> {
-    load_saved_login().map(|login| login.username)
+/// One saved account's own Keychain entry (the one in use is also in "login").
+#[cfg(not(target_os = "android"))]
+fn account_entry(site: &str, username: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, &format!("login:{site}|{username}"))
+        .map_err(|e| format!("couldn't open the Keychain: {e}"))
 }
 
+/// Keeps the login in use as `site`'s saved account too (for logins saved
+/// before there were several).
 #[tauri::command]
-fn save_login(username: String, password: String) -> Result<(), String> {
+fn keep_saved_account(site: String) -> Result<(), String> {
     #[cfg(not(target_os = "android"))]
     {
-        let json = serde_json::to_string(&SavedLogin { username, password })
-            .map_err(|e| e.to_string())?;
+        let Some(login) = load_saved_login() else { return Ok(()) };
+        let entry = account_entry(&site, &login.username)?;
+        if entry.get_password().is_ok() {
+            return Ok(());
+        }
+        let json = serde_json::to_string(&login).map_err(|e| e.to_string())?;
+        entry.set_password(&json).map_err(|e| format!("couldn't save to the Keychain: {e}"))
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = site;
+        Ok(())
+    }
+}
+
+/// Makes a saved account the login in use.
+#[tauri::command]
+fn use_saved_account(site: String, username: String) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let json = account_entry(&site, &username)?
+            .get_password()
+            .map_err(|_| "NO_SAVED_ACCOUNT".to_string())?;
         keychain_entry()?
             .set_password(&json)
             .map_err(|e| format!("couldn't save to the Keychain: {e}"))
     }
     #[cfg(target_os = "android")]
     {
-        let _ = (username, password);
+        let _ = (site, username);
+        Err("NO_SAVED_ACCOUNT".into())
+    }
+}
+
+/// Forgets one saved account (the login in use is the frontend's call: the
+/// same username may be saved for another site).
+#[tauri::command]
+fn forget_saved_account(site: String, username: String) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        match account_entry(&site, &username)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("couldn't remove the saved login: {e}")),
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (site, username);
+        Ok(())
+    }
+}
+
+/// The saved username, if a login is saved (the password never leaves Rust).
+#[tauri::command]
+fn saved_login_username() -> Option<String> {
+    load_saved_login().map(|login| login.username)
+}
+
+/// Saves the login in use; with `site`, also as that site's saved account.
+#[tauri::command]
+fn save_login(username: String, password: String, site: Option<String>) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let json = serde_json::to_string(&SavedLogin { username: username.clone(), password })
+            .map_err(|e| e.to_string())?;
+        if let Some(site) = site.filter(|s| !s.is_empty()) {
+            account_entry(&site, &username)?
+                .set_password(&json)
+                .map_err(|e| format!("couldn't save to the Keychain: {e}"))?;
+        }
+        keychain_entry()?
+            .set_password(&json)
+            .map_err(|e| format!("couldn't save to the Keychain: {e}"))
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (username, password, site);
         Err("saving a login isn't available on this device yet".into())
     }
 }
@@ -2510,6 +2585,9 @@ pub fn run() {
             blackboard_show_sign_in,
             saved_login_username,
             save_login,
+            keep_saved_account,
+            use_saved_account,
+            forget_saved_account,
             forget_login,
             blackboard_close_sign_in,
             blackboard_sign_in_is_open,

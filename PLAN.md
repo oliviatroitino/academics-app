@@ -222,11 +222,17 @@ Each section is its own branch and PR.
       page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
       left (the calendar needs the width), Updates and Courses swap on the
       right. Per device.
-- [ ] **Pick a saved account on the sign-in screen:** with more than one
+- [x] **Pick a saved account on the sign-in screen:** with more than one
       login saved on a device, choose one from a list (university + username)
       instead of retyping the website and login. Needs one Keychain entry per
       account (today there's a single saved login per device) and a list of
       accounts with their Blackboard site.
+- [ ] **App Store check:** verify whether the app meets the App Store
+      rules (and Google Play's, for Android), or what it would take, given
+      how much it relies on Blackboard: its name and logo, reading
+      Blackboard's private web API with the user's session, filling logins
+      on university pages, and the sync server. Also Apple's privacy
+      labels and a privacy policy.
 
 ## Back burner
 

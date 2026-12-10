@@ -131,6 +131,13 @@ interface AppConfig {
   /** Other accounts' data on this device, put away while someone else uses
    *  the app. */
   profiles: Record<string, Profile>;
+  /** Logins saved on this device (passwords are in the Keychain). */
+  saved_accounts: SavedAccount[];
+}
+
+interface SavedAccount {
+  site: string;
+  username: string;
 }
 
 /** One person's data. Everything else in AppConfig belongs to the device
@@ -471,6 +478,7 @@ let config: AppConfig = {
   account: null,
   account_name: null,
   profiles: {},
+  saved_accounts: [],
 };
 /** Deadlines from the Blackboard calendar feed. */
 let feedEvents: CalendarEvent[] = [];
@@ -612,6 +620,119 @@ const loginRemember = document.querySelector<HTMLInputElement>("#login-remember"
 const savedLogin = document.querySelector<HTMLParagraphElement>("#saved-login")!;
 const savedLoginText = document.querySelector<HTMLSpanElement>("#saved-login-text")!;
 const forgetLoginButton = document.querySelector<HTMLButtonElement>("#forget-login-button")!;
+const savedAccountsBox = document.querySelector<HTMLDivElement>("#saved-accounts")!;
+const savedAccountsList = document.querySelector<HTMLDivElement>("#saved-accounts-list")!;
+const signInTypeHint = document.querySelector<HTMLParagraphElement>("#sign-in-type-hint")!;
+const siteRow = document.querySelector<HTMLDivElement>("#site-row")!;
+const savedAccountsBack = document.querySelector<HTMLButtonElement>("#saved-accounts-back")!;
+savedAccountsBack.addEventListener("click", () => {
+  typingNewLogin = false;
+  blackboardUrlInput.value = blackboardBase();
+  loginUsername.value = "";
+  loginPassword.value = "";
+  signInStatus.textContent = "";
+  void refreshSavedLogin();
+});
+/** "Use another account": type a new login while others stay saved. */
+let typingNewLogin = false;
+
+/** The university's short name from its Blackboard site: "ucjc" for
+ *  https://ucjc.blackboard.com. */
+function siteHost(site: string): string {
+  try {
+    const labels = new URL(site).host.split(".").filter((l) => l !== "www");
+    return labels[0] ?? site;
+  } catch {
+    return site;
+  }
+}
+
+/** Whether the app may sign in by itself: only with exactly one saved login.
+ *  With several, you pick one on the sign-in screen each time. */
+function canSignInAutomatically(): boolean {
+  return savedUsername !== null && config.saved_accounts.length < 2;
+}
+
+/** Adds (or keeps) a saved account in the list. */
+async function rememberAccount(site: string, username: string): Promise<void> {
+  if (!site || !username) return;
+  if (config.saved_accounts.some((a) => a.site === site && a.username === username)) return;
+  config.saved_accounts.push({ site, username });
+  await saveConfig();
+}
+
+/** The sign-in screen's list of saved logins (shown with 2 or more). */
+function renderSavedAccounts(): void {
+  const accounts = config.saved_accounts;
+  savedAccountsList.innerHTML = "";
+  const site = (() => {
+    try {
+      return new URL(blackboardUrlInput.value.trim()).origin;
+    } catch {
+      return blackboardBase();
+    }
+  })();
+  for (const account of accounts) {
+    const choice = document.createElement("label");
+    choice.className = "reminder-choice saved-account";
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "saved-account";
+    radio.checked = account.site === site && account.username === savedUsername;
+    radio.addEventListener("change", async () => {
+      try {
+        await invoke("use_saved_account", { site: account.site, username: account.username });
+      } catch {
+        // Its password is gone from the Keychain: drop it from the list.
+        config.saved_accounts = config.saved_accounts.filter((a) => a !== account);
+        await saveConfig();
+        signInStatus.textContent = t().savedAccountGone;
+        await refreshSavedLogin();
+        return;
+      }
+      // The website goes with the login, so they never mismatch.
+      blackboardUrlInput.value = account.site;
+      config.blackboard_url = account.site;
+      await saveConfig();
+      signInStatus.textContent = "";
+      await refreshSavedLogin();
+    });
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = account.username;
+    name.title = account.username;
+    const host = document.createElement("span");
+    host.className = "site";
+    host.textContent = siteHost(account.site);
+    const forget = document.createElement("button");
+    forget.type = "button";
+    forget.className = "link-button";
+    forget.textContent = t().forgetAccount;
+    forget.addEventListener("click", async (e) => {
+      e.preventDefault();
+      await invoke("forget_saved_account", { site: account.site, username: account.username }).catch(() => {});
+      // The login in use too, if it's this one (same site and username).
+      if (account.username === savedUsername && account.site === blackboardBase()) {
+        await invoke("forget_login").catch(() => {});
+      }
+      config.saved_accounts = config.saved_accounts.filter((a) => a !== account);
+      await saveConfig();
+      await refreshSavedLogin();
+    });
+    choice.append(radio, name, host, forget);
+    savedAccountsList.appendChild(choice);
+  }
+}
+
+document.querySelector("#another-account-button")!.addEventListener("click", () => {
+  typingNewLogin = true;
+  void refreshSavedLogin();
+  // A new account may be at another university: start from an empty address.
+  blackboardUrlInput.value = "";
+  loginUsername.value = "";
+  loginPassword.value = "";
+  blackboardUrlInput.focus();
+});
 
 /** Username of the login saved in the Keychain, or null if none is saved. */
 let savedUsername: string | null = null;
@@ -659,6 +780,7 @@ async function loadConfig(): Promise<void> {
   config.settings = { ...defaultSettings(), ...(config.settings ?? {}) };
   config.account ??= null;
   config.account_name ??= null;
+  if (!Array.isArray(config.saved_accounts)) config.saved_accounts = [];
   if (!config.profiles || typeof config.profiles !== "object") config.profiles = {};
   if (!["system", "light", "dark"].includes(config.settings.appearance)) config.settings.appearance = "system";
   applyAppearance(config.settings.appearance);
@@ -1799,11 +1921,12 @@ changeLoginForm.addEventListener("submit", async (e) => {
     return;
   }
   try {
-    await invoke("save_login", { username, password });
+    await invoke("save_login", { username, password, site: blackboardBase() });
   } catch (err) {
     loginStatus.textContent = String(err);
     return;
   }
+  await rememberAccount(blackboardBase(), username);
   await refreshSavedLogin();
   fillSettings();
   loginStatus.textContent = t().loginSaved;
@@ -1815,7 +1938,15 @@ changeLoginForm.addEventListener("submit", async (e) => {
 
 settingsForgetLogin.addEventListener("click", async () => {
   try {
+    const username = savedUsername;
     await invoke("forget_login");
+    if (username) {
+      await invoke("forget_saved_account", { site: blackboardBase(), username });
+      config.saved_accounts = config.saved_accounts.filter(
+        (a) => !(a.site === blackboardBase() && a.username === username),
+      );
+      await saveConfig();
+    }
   } catch (err) {
     settingsLoginText.textContent = String(err);
     return;
@@ -2139,15 +2270,34 @@ window.addEventListener(
 
 async function refreshSavedLogin(): Promise<void> {
   savedUsername = await invoke<string | null>("saved_login_username").catch(() => null);
-  loginFields.hidden = savedUsername !== null;
-  savedLogin.hidden = savedUsername === null;
-  savedLoginText.textContent = savedUsername ? t().savedLoginAs(savedUsername) : "";
+  if (savedUsername === null) typingNewLogin = false;
+  // A login saved before there were several: keep it as this site's account
+  // (once: with a list already, the website may since have been changed).
+  const site = blackboardBase();
+  if (savedUsername && site && config.saved_accounts.length === 0) {
+    await invoke("keep_saved_account", { site }).catch(() => {});
+    await rememberAccount(site, savedUsername);
+  }
+  // Saved accounts: pick one. Otherwise (or "Use another account"): type.
+  const picking = config.saved_accounts.length > 0 && !typingNewLogin;
+  savedAccountsBox.hidden = !picking;
+  signInTypeHint.hidden = picking;
+  siteRow.hidden = picking;
+  loginFields.hidden = picking;
+  savedLogin.hidden = true;
+  savedLoginText.textContent = "";
+  savedAccountsBack.hidden = !(typingNewLogin && config.saved_accounts.length > 0);
+  renderSavedAccounts();
 }
 
 /** `automatic`: started by the app (at launch, or when the session ended)
  *  with a saved login. The Blackboard window then stays hidden unless the
  *  sign-in doesn't finish by itself within 20 seconds. */
 async function signIn(automatic = false): Promise<void> {
+  if (!savedAccountsBox.hidden && !savedAccountsList.querySelector("input:checked")) {
+    signInStatus.textContent = t().pickAccount;
+    return;
+  }
   let baseUrl: string;
   try {
     baseUrl = new URL(blackboardUrlInput.value.trim()).origin;
@@ -2172,9 +2322,11 @@ async function signIn(automatic = false): Promise<void> {
     let oneTimeLogin: { username: string; password: string } | null = null;
     const username = loginUsername.value.trim();
     const password = loginPassword.value;
-    if (savedUsername === null && username && password) {
+    if ((savedUsername === null || typingNewLogin) && username && password) {
       if (loginRemember.checked) {
-        await invoke("save_login", { username, password });
+        await invoke("save_login", { username, password, site: baseUrl });
+        await rememberAccount(baseUrl, username);
+        typingNewLogin = false;
         await refreshSavedLogin();
       } else {
         oneTimeLogin = { username, password };
@@ -2443,7 +2595,7 @@ async function matchCourses(): Promise<void> {
   } catch (err) {
     if (String(err) === "NOT_SIGNED_IN") {
       showGate(t().sessionEnded);
-      if (savedUsername) void signIn(true);
+      if (canSignInAutomatically()) void signIn(true);
     } else {
       matchStatus.textContent = t().coursesUpdateFailed(String(err));
     }
@@ -2552,7 +2704,7 @@ function applyLanguage(): void {
   applyStaticText();
   if (isPhone) {
     // No Blackboard window on phones: the app signs in itself.
-    document.querySelector('[data-i18n="signInHint"]')!.textContent = t().phoneSignInHint;
+    document.querySelector('[data-i18n="signInTypeHint"]')!.textContent = t().phoneSignInTypeHint;
     document.querySelector('[data-i18n="rememberLogin"]')!.textContent = t().rememberLoginPhone;
   }
   renderSyncStatus();
@@ -4190,7 +4342,7 @@ async function download(item: FeedItem): Promise<void> {
     if (String(err) === "NOT_SIGNED_IN") {
       downloadStatus.delete(item.id);
       showGate(t().sessionEnded);
-      if (savedUsername) void signIn(true);
+      if (canSignInAutomatically()) void signIn(true);
       return;
     }
     downloadStatus.set(item.id, t().downloadFailed(String(err)));
@@ -4653,7 +4805,15 @@ languageSelect.addEventListener("change", async () => {
 
 forgetLoginButton.addEventListener("click", async () => {
   try {
+    const username = savedUsername;
     await invoke("forget_login");
+    if (username) {
+      await invoke("forget_saved_account", { site: blackboardBase(), username });
+      config.saved_accounts = config.saved_accounts.filter(
+        (a) => !(a.site === blackboardBase() && a.username === username),
+      );
+      await saveConfig();
+    }
   } catch (err) {
     signInStatus.textContent = String(err);
   }
@@ -4691,7 +4851,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       enterApp();
     } else {
       showGate(phoneSignInOutcome === "cancelled" ? t().phoneSignInCancelled : "");
-      signInAutomatically = savedUsername !== null && phoneSignInOutcome !== "cancelled";
+      signInAutomatically = canSignInAutomatically() && phoneSignInOutcome !== "cancelled";
     }
   } catch (err) {
     showGate(t().cantReachBlackboard(String(err)));
