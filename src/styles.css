@@ -452,9 +452,20 @@ html.phone .course-card-actions .topic-download-status {
 
 .topic-file {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
+}
+
+.topic-file-error {
+  flex-basis: 100%;
+  color: var(--overdue);
+  padding-left: 0.25rem;
+}
+
+.topic-file-error[hidden] {
+  display: none;
 }
 
 .topic-file-open {

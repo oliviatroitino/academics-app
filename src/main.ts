@@ -1848,11 +1848,20 @@ async function renderTopicFiles(
     name.textContent = file.path;
     open.appendChild(name);
     open.title = file.path;
+    // Errors on their own line (a long name would cut them off).
+    const error = document.createElement("div");
+    error.className = "hint topic-file-error";
+    error.hidden = true;
+    const showError = (err: unknown) => {
+      error.textContent = String(err);
+      error.hidden = false;
+    };
     open.addEventListener("click", async () => {
+      error.hidden = true;
       try {
         await invoke("topic_open_file", { ...where, path: file.path });
       } catch (err) {
-        name.textContent = `${file.path}: ${String(err)}`;
+        showError(err);
       }
     });
     const remove = document.createElement("button");
@@ -1864,15 +1873,16 @@ async function renderTopicFiles(
     remove.addEventListener("click", async () => {
       const yes = await ask(t().topicFileDeleteAsk(file.name), { title: t().topicFileDelete, kind: "warning" });
       if (!yes) return;
+      error.hidden = true;
       try {
         await invoke("topic_delete_file", { ...where, path: file.path });
       } catch (err) {
-        name.textContent = `${file.path}: ${String(err)}`;
+        showError(err);
         return;
       }
       await renderTopicFiles(course, topic, list, count, onCount);
     });
-    li.append(open, remove);
+    li.append(open, remove, error);
     list.appendChild(li);
   }
 }
