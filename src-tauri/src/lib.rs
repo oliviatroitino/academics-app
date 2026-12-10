@@ -53,6 +53,10 @@ pub struct Course {
     /// Your own short name for the course (Settings → Courses), or None.
     #[serde(default)]
     pub nickname: Option<String>,
+    /// Everything else the frontend keeps per course (topics ticked off, …).
+    /// Kept as it is, so a field Rust doesn't list is never dropped on save.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 /// Everything the app persists between launches, stored as one JSON file.
