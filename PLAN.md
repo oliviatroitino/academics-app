@@ -215,7 +215,7 @@ Each section is its own branch and PR.
       the topic checklist (moved off the main page) with a date per topic
       (covered in class, to review, planned…), and the professor's email, office hours,
       classroom and notes (synced).
-- [ ] **Files per topic:** attach your own class notes to each topic. Too
+- [x] **Files per topic (#63):** attach your own class notes to each topic. Too
       big for the encrypted sync: kept in the topic's folder on each device
       (inside the per-person downloads folder). Design (decided Dec 2026):
       the topic's own folder (with its Blackboard downloads), a paperclip
