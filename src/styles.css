@@ -893,12 +893,17 @@ button:hover {
   color: var(--today);
 }
 
+/* Title with the date, ✎ and Done on the top row; notes and the course
+   line below, across the card's full width. */
 .assignment {
   --course-color: var(--border);
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "left right"
+    "details details";
   align-items: center;
-  gap: 1rem;
+  gap: 0 1rem;
   padding: 0.65rem 0.85rem;
   border: 1px solid var(--border);
   border-left: 4px solid var(--course-color);
@@ -906,7 +911,14 @@ button:hover {
 }
 
 .assignment .left {
+  grid-area: left;
   min-width: 0;
+}
+
+.assignment .details {
+  grid-area: details;
+  min-width: 0;
+  margin-top: 0.15rem;
 }
 
 .assignment .title {
@@ -932,6 +944,7 @@ button:hover {
 }
 
 .assignment .right {
+  grid-area: right;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -942,6 +955,15 @@ button:hover {
   white-space: nowrap;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+.assignment .due-short,
+html.phone .assignment.compact .due-long {
+  display: none;
+}
+
+html.phone .assignment.compact .due-short {
+  display: inline;
 }
 
 .assignment.overdue .due {
@@ -1542,10 +1564,6 @@ button:hover {
   cursor: pointer;
 }
 
-.assignment .left {
-  flex: 1 1 auto;
-}
-
 .assignment.compact {
   padding-top: 0.45rem;
   padding-bottom: 0.45rem;
@@ -1557,8 +1575,7 @@ button:hover {
   text-overflow: ellipsis;
 }
 
-.assignment.compact .course,
-.assignment.compact .notes,
+.assignment.compact .details,
 .assignment.compact .edit-button {
   display: none;
 }
@@ -1780,6 +1797,22 @@ html.phone .assignment .edit-button {
   min-width: 40px;
 }
 
+.assignment .edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assignment .edit-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+html.phone .assignment .edit-button svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* No hover on touch screens: don't leave rows highlighted after a tap. */
 @media (hover: none) {
   .update:hover,
@@ -1845,40 +1878,28 @@ html.phone .assignment .edit-button {
     order: 3;
   }
 
-  /* Deadline rows: title on top, date and buttons on the line below. */
-  .assignment {
-    flex-wrap: wrap;
-    gap: 0.45rem 0.75rem;
+  /* Opened deadline rows: title, then the date and buttons, then the
+     notes and course line, each across the full width. */
+  .assignment:not(.compact) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "left"
+      "right"
+      "details";
+    gap: 0.45rem 0;
   }
 
-  .assignment .left {
-    flex: 1 1 100%;
-  }
-
-  .assignment .right {
-    flex: 1 1 100%;
+  .assignment:not(.compact) .right {
     justify-content: space-between;
   }
 
-  .assignment .right .due {
+  .assignment:not(.compact) .right .due {
     margin-right: auto;
   }
 
   /* One-line rows stay on one line on phones too. */
   .assignment.compact {
-    flex-wrap: nowrap;
-  }
-
-  .assignment.compact .left {
-    flex: 1 1 auto;
-  }
-
-  .assignment.compact .right {
-    flex: none;
-  }
-
-  .assignment.compact .right .due {
-    margin-right: 0;
+    gap: 0 0.75rem;
   }
 
   /* Month view: coloured dots instead of titles; tap a day for the list. */
