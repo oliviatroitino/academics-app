@@ -218,8 +218,15 @@ Each section is its own branch and PR.
 - [ ] **Files per topic:** attach your own class notes to each topic. Too
       big for the encrypted sync: kept in the topic's folder on each device
       (inside the per-person downloads folder). Needs its own design.
-- [ ] **Custom card order on the homepage:** reorganize the cards
-      (Upcoming, Updates, Courses…) in the order you like.
+- [x] **Custom card order on the homepage:** Settings → General → Main
+      page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
+      left (the calendar needs the width), Updates and Courses swap on the
+      right. Per device.
+- [ ] **Pick a saved account on the sign-in screen:** with more than one
+      login saved on a device, choose one from a list (university + username)
+      instead of retyping the website and login. Needs one Keychain entry per
+      account (today there's a single saved login per device) and a list of
+      accounts with their Blackboard site.
 
 ## Back burner
 

@@ -736,6 +736,40 @@ input[type="text"].time-input {
   outline-offset: 3px;
 }
 
+/* Settings → General → Main page: the cards, each with ↑ and ↓. */
+.card-order {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  max-width: 20rem;
+}
+
+.card-order li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.card-order li span {
+  flex: 1;
+}
+
+.card-order-move {
+  padding: 0.15rem 0.55rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.card-order-move:disabled {
+  opacity: 0.3;
+}
+
 .card-count {
   color: var(--muted);
   font-weight: normal;
@@ -1184,7 +1218,7 @@ button:hover {
 }
 
 /* With both cards gone, the column is empty too: Upcoming takes the width. */
-.calendar-only-mode .column:has(#updates-card) {
+.calendar-only-mode .column:not(:has([data-card="upcoming"])) {
   display: none;
 }
 
