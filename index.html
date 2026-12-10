@@ -28,14 +28,38 @@
       <section class="card sign-in-gate" id="sign-in-gate">
         <h2 data-i18n="signInTitle"></h2>
         <p class="hint" data-i18n="signInHint"></p>
-        <div class="row">
+        <!-- Logins saved on this device: pick one (no typing). -->
+        <div id="saved-accounts" class="saved-accounts" hidden>
+          <span class="setting-label" data-i18n="savedAccountsLabel"></span>
+          <div id="saved-accounts-list" class="reminder-choices" role="radiogroup"></div>
+          <button id="another-account-button" class="link-button" type="button" data-i18n="anotherAccount"></button>
+        </div>
+        <!-- Typing a login: with none saved, or after "Use another account". -->
+        <p class="hint" id="sign-in-type-hint" data-i18n="signInTypeHint"></p>
+        <div class="row" id="site-row">
+          <!-- Most universities: just the name before .blackboard.com. -->
+          <label class="short-site" id="short-site">
+            <input
+              id="short-site-input"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              data-i18n-placeholder="shortSitePlaceholder"
+            />
+            <span class="short-site-suffix">.blackboard.com</span>
+          </label>
+          <!-- Universities with their own address (learn.bu.edu…). -->
           <input
             id="blackboard-url-input"
             type="url"
             placeholder="https://yourschool.blackboard.com"
             autocomplete="off"
+            hidden
           />
         </div>
+        <button id="site-mode-toggle" class="link-button site-mode-toggle" type="button"></button>
         <!-- Optional: filled into the university login page for you. Stored in
              the macOS Keychain when "Remember" is ticked. -->
         <div id="login-fields" class="login-fields">
@@ -50,6 +74,7 @@
           <span id="saved-login-text"></span>
           <button id="forget-login-button" class="link-button" type="button" data-i18n="forgetLogin"></button>
         </p>
+        <button id="saved-accounts-back" class="link-button" type="button" data-i18n="backToSavedAccounts" hidden></button>
         <div class="row">
           <button id="sign-in-button" type="button" data-i18n="signInButton"></button>
         </div>
@@ -215,33 +240,22 @@
             </section>
 
             <section class="card settings-panel" data-panel="blackboard" role="tabpanel" hidden>
-              <div class="setting">
-                <span class="setting-label" data-i18n="siteLabel"></span>
-                <span class="hint" data-i18n="siteHint"></span>
-                <form id="site-form" class="row">
-                  <input id="site-input" type="url" placeholder="https://yourschool.blackboard.com" autocomplete="off" />
-                  <button type="submit" data-i18n="save"></button>
-                </form>
-                <p id="site-status" class="hint"></p>
-              </div>
-              <div class="setting" id="login-page-setting">
-                <span class="setting-label" data-i18n="loginPageLabel"></span>
-                <span class="hint" data-i18n="loginPageHint"></span>
-                <p class="hint login-line">
-                  <span id="login-page-text"></span>
-                  <button id="login-page-forget" class="link-button" type="button" data-i18n="loginPageForget"></button>
-                </p>
-              </div>
+              <!-- Who you are: the login, its university and login page,
+                   and signing out or switching to another saved account. -->
               <div class="setting">
                 <span class="setting-label" data-i18n="loginLabel"></span>
                 <p class="hint login-line">
                   <span id="settings-login-text"></span>
                   <button id="settings-change-login" class="link-button" type="button"></button>
-                  <button id="settings-forget-login" class="link-button" type="button" data-i18n="forgetLogin"></button>
+                  <button id="settings-forget-login" class="link-button" type="button" data-i18n="forgetLogin" hidden></button>
+                </p>
+                <p class="hint login-line" id="login-page-line" hidden>
+                  <span id="login-page-text"></span>
+                  <button id="login-page-forget" class="icon-button" type="button" data-i18n-title="loginPageEdit"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button>
                 </p>
                 <!-- Change login: replaces the one in the Keychain. -->
                 <form id="change-login-form" class="change-login" hidden>
-                  <input id="change-login-username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="username" />
+                  <input id="change-login-username" type="text" hidden autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="username" />
                   <input id="change-login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
                   <div class="row">
                     <button type="submit" data-i18n="save"></button>
@@ -249,13 +263,11 @@
                   </div>
                 </form>
                 <p id="login-status" class="hint"></p>
-              </div>
-              <div class="setting">
-                <span class="setting-label" data-i18n="sessionLabel"></span>
-                <span class="hint" data-i18n="sessionHint"></span>
-                <div class="row">
+                <div class="row account-actions">
                   <button id="sign-out-button" type="button" data-i18n="signOut"></button>
+                  <button id="switch-account-button" class="secondary-button" type="button" data-i18n="switchAccount" hidden></button>
                 </div>
+                <div id="switch-account-list" class="switch-account-list" hidden></div>
                 <p id="sign-out-status" class="hint"></p>
               </div>
               <!-- Data of other people who signed in on this device, kept
@@ -267,31 +279,6 @@
                   <span id="other-accounts-text"></span>
                   <button id="other-accounts-forget" class="link-button" type="button" data-i18n="otherAccountsForget"></button>
                 </p>
-              </div>
-              <label class="setting">
-                <span class="setting-label" data-i18n="checkEveryLabel"></span>
-                <span class="hint" data-i18n="checkEveryHint"></span>
-                <select id="check-every-select">
-                  <option value="open" data-i18n="checkOnOpen"></option>
-                  <option value="15" data-i18n="check15"></option>
-                  <option value="30" data-i18n="check30"></option>
-                  <option value="60" data-i18n="check60"></option>
-                  <option value="manual" data-i18n="checkManual"></option>
-                </select>
-              </label>
-              <div class="setting">
-                <span class="setting-label" data-i18n="calendarLink"></span>
-                <span class="hint" data-i18n="calendarHint"></span>
-                <form id="ics-form" class="row">
-                  <input
-                    id="ics-url-input"
-                    type="url"
-                    placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
-                    autocomplete="off"
-                  />
-                  <button type="submit" data-i18n="save"></button>
-                </form>
-                <p id="settings-status" class="hint"></p>
               </div>
             </section>
 
@@ -345,6 +332,31 @@
             </section>
 
             <section class="card settings-panel" data-panel="sync" role="tabpanel" hidden>
+              <label class="setting">
+                <span class="setting-label" data-i18n="checkEveryLabel"></span>
+                <span class="hint" data-i18n="checkEveryHint"></span>
+                <select id="check-every-select">
+                  <option value="open" data-i18n="checkOnOpen"></option>
+                  <option value="15" data-i18n="check15"></option>
+                  <option value="30" data-i18n="check30"></option>
+                  <option value="60" data-i18n="check60"></option>
+                  <option value="manual" data-i18n="checkManual"></option>
+                </select>
+              </label>
+              <div class="setting">
+                <span class="setting-label" data-i18n="calendarLink"></span>
+                <span class="hint" data-i18n="calendarHint"></span>
+                <form id="ics-form" class="row">
+                  <input
+                    id="ics-url-input"
+                    type="url"
+                    placeholder="https://ucjc.blackboard.com/webapps/calendar/..."
+                    autocomplete="off"
+                  />
+                  <button type="submit" data-i18n="save"></button>
+                </form>
+                <p id="settings-status" class="hint"></p>
+              </div>
               <div class="setting">
                 <div class="setting-row">
                   <span class="setting-label" data-i18n="syncThisDevice"></span>
@@ -356,15 +368,7 @@
                   <button id="sync-now-button" type="button" data-i18n="syncDevicesNow"></button>
                 </div>
               </div>
-              <div class="setting">
-                <span class="setting-label" data-i18n="syncWhatLabel"></span>
-                <span class="hint" data-i18n="syncWhat"></span>
-                <span class="hint" data-i18n="syncNotWhat"></span>
-              </div>
-              <div class="setting">
-                <span class="setting-label" data-i18n="syncPrivacyLabel"></span>
-                <span class="hint" data-i18n="syncPrivacy"></span>
-              </div>
+              <p class="hint" data-i18n="syncAboutLink"></p>
             </section>
 
             <section class="card settings-panel" data-panel="about" role="tabpanel" hidden>
@@ -378,6 +382,15 @@
               <div class="setting">
                 <span class="setting-label" data-i18n="aboutDataLabel"></span>
                 <span class="hint" data-i18n="aboutData"></span>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="syncWhatLabel"></span>
+                <span class="hint" data-i18n="syncWhat"></span>
+                <span class="hint" data-i18n="syncNotWhat"></span>
+              </div>
+              <div class="setting">
+                <span class="setting-label" data-i18n="syncPrivacyLabel"></span>
+                <span class="hint" data-i18n="syncPrivacy"></span>
               </div>
               <div class="setting">
                 <span class="setting-label" data-i18n="aboutCreditsLabel"></span>

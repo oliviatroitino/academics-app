@@ -222,11 +222,80 @@ Each section is its own branch and PR.
       page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
       left (the calendar needs the width), Updates and Courses swap on the
       right. Per device.
-- [ ] **Pick a saved account on the sign-in screen:** with more than one
+- [x] **Pick a saved account on the sign-in screen:** with more than one
       login saved on a device, choose one from a list (university + username)
       instead of retyping the website and login. Needs one Keychain entry per
       account (today there's a single saved login per device) and a list of
       accounts with their Blackboard site.
+- [x] **Settings → Account:** your login (change password), its login
+      page read-only with ✎, Sign out and Switch account (straight into
+      another saved account). Check Blackboard and the calendar link moved
+      to Sync; What syncs and Privacy to About.
+- [x] **Deadline cards layout (all of them, for consistency):** the date,
+      ✎ and Done fixed at the top beside the title (not centred on the
+      card's height); notes and the course line use the card's full width
+      below (#59). Phones: dd/mm on closed cards, the full date when
+      opened; Feather pencil instead of the tiny ✎.
+- [x] **Downloads per topic on the course page:** a download icon next to
+      each topic's date downloads its files; the checkbox marks it done;
+      clicking the topic's title opens/closes its description (#60). Also
+      Show in Finder (the topic's own folder) and Download all on the
+      Topics card.
+- [x] **Test with a second person:** Switch account both ways, and
+      saved accounts on the phone (adding one with "Use another account",
+      picking each, signing out stays signed out). Done with a U-tad
+      account (Dec 2026).
+- [x] **App Store check:** done Dec 2026, see "Publishing" below.
+
+## Publishing: App Store, TestFlight, Google Play
+
+Checked Dec 2026 against Apple's guidelines of Oct 16, 2026. Today the app
+ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
+
+**Blocker:** permission from Anthology (Blackboard's owner).
+- [ ] Email Anthology for permission (draft in the chat, Dec 2026): to use
+      Blackboard's name to describe the app (Apple 5.2.1, Play's IP
+      policy) and to access Blackboard with the student's own session
+      (Apple 5.2.2: "specifically permitted ... Authorization must be
+      provided upon request"). Or the official route: the REST API with an
+      app key, which each university's admin registers.
+
+**Needed (about a day in total):**
+- [ ] Paid Apple Developer Program account (99 USD/year): App Store and
+      TestFlight need it. Google Play: one-time 25 USD.
+- [ ] Privacy policy: a page online, linked in the app (About) and in the
+      store listing. What's stored on the device, the Keychain, the
+      encrypted sync server, and how to delete it.
+- [ ] Delete your synced data: a `sync_delete` function on the server and a
+      button in Settings → Sync (the policy must say how deletion works).
+- [ ] Apple privacy labels and Google Play's Data safety form.
+- [ ] Review demo: reviewers have no university login. A demo mode with
+      sample courses and deadlines, or a test account from a university.
+- [ ] Export compliance: `ITSAppUsesNonExemptEncryption` in Info.plist
+      (sync uses standard encryption).
+- [ ] Store listing: screenshots, description, icon, age rating, support
+      address. No Blackboard logo; its name only as a description ("works
+      with Blackboard Learn") if Anthology allows it.
+
+**Paid app (eventually: cheap, one-time):**
+- Order: ask Anthology while it's free, but say up front a small price is
+  planned (Apple 5.2.2 names "monetizes access to" a third-party service).
+  Expect a partner programme or commercial terms rather than a plain yes.
+- [ ] EU trader status (Digital Services Act): the App Store and Google
+      Play show the seller's name, address, phone and email publicly. Use
+      a business address or PO box, not home.
+- [ ] Ask a gestor: registering as autónoma, and declaring the store
+      payouts. Store cut: 15% (Apple Small Business, Google's first 1M).
+- [ ] Price options: one-time price, or free with an optional tip
+      (in-app purchase).
+
+**Support without the stores (needs no permission):**
+- [ ] GitHub Sponsors on the repo, linked from the GitHub releases page.
+- [ ] Ko-fi page, linked from the releases page and the README.
+
+**Already fine:** logins in the Keychain; no Sign in with Apple needed
+(4.8 exempts existing education accounts); no in-app account deletion
+needed (the app doesn't create accounts).
 
 ## Back burner
 

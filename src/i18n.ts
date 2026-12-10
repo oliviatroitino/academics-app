@@ -27,7 +27,7 @@ const en = {
   settingsTitle: "Settings",
   settingsDone: "Done",
   settingsGeneral: "General",
-  settingsBlackboard: "University & Blackboard",
+  settingsBlackboard: "Account",
   settingSaved: "Saved.",
   defaultViewLabel: "Upcoming opens in",
   appearanceLabel: "Appearance",
@@ -39,9 +39,17 @@ const en = {
   siteLabel: "University website",
   siteHint: "Your university's Blackboard address. Changing it asks you to sign in there.",
   siteChangedSignIn: "University website changed. Sign in to continue.",
-  loginLabel: "Saved login",
+  loginLabel: "Your login",
   noSavedLogin: "No login saved on this device.",
   changeLogin: "Change login",
+  changePassword: "Change password",
+  switchAccount: "Switch account",
+  loginPageIs: (host: string) => `Login page: ${host}`,
+  loginPageBuiltIn: (host: string) => `Login page: ${host} (built in)`,
+  loginPageEdit: "Change the login page",
+  loginPageForgetAsk: (host: string) =>
+    `Forget ${host}? At your next sign-in the app asks before filling in your login on your university's current login page, and remembers that one.`,
+  syncAboutLink: "What syncs, and how it's kept private: see About.",
   addLogin: "Save a login",
   loginBothNeeded: "Type both your username and password.",
   loginSaved: "Login saved. It's used from your next sign-in.",
@@ -169,15 +177,15 @@ const en = {
   checkManual: "Only when I press Sync now",
 
   signInTitle: "Sign in to Blackboard",
-  signInHint:
-    "The app uses your Blackboard account to find which course each deadline belongs to. " +
-    "Type your university username and password to sign in automatically, or leave them empty " +
-    "and sign in yourself in the window that opens.",
+  signInHint: "Academics uses your Blackboard login to fetch your course information.",
+  signInTypeHint:
+    "Type your university's name as in its Blackboard address, and your username and password to " +
+    "sign in automatically, or leave them empty and sign in yourself in the window that opens.",
   signInButton: "Sign in",
   username: "University username",
   password: "Password",
   rememberLogin: "Remember on this computer (saved in the Keychain)",
-  savedLoginAs: (user: string) => `Signs in automatically as ${user}.`,
+  savedLoginAs: (user: string) => `Saved login: ${user}.`,
   forgetLogin: "Forget saved login",
   signingIn: "Signing in to Blackboard…",
   autoSignInFailed:
@@ -201,9 +209,9 @@ const en = {
   signInWindowClosed: "The sign-in window was closed before signing in finished.",
   signInTimeout: "Stopped waiting after 10 minutes. Press Sign in to try again.",
   signInOpenFailed: (err: string) => `Couldn't open the sign-in window: ${err}`,
-  phoneSignInHint:
-    "The app uses your Blackboard account to find which course each deadline belongs to. " +
-    "Type your university username and password: the app signs in for you.",
+  phoneSignInHint: "Academics uses your Blackboard login to fetch your course information.",
+  phoneSignInTypeHint:
+    "Type your university's name as in its Blackboard address, and your username and password: the app signs in for you.",
   phoneNeedsLogin: "Type your university username and password first.",
   phoneWrongLogin:
     "Blackboard didn't accept that username and password. Check them and try again, or, if your university signs in on its own page (Microsoft, Google…), sign in there.",
@@ -215,15 +223,24 @@ const en = {
   cantReachBlackboard: (err: string) => `Couldn't reach Blackboard: ${err}`,
 
   calendarHint:
-    "From Blackboard: Calendario > Ajustes del calendario > the “…” menu > " +
-    "Compartir calendario. Paste the link it gives you below. It's stored only on this computer.",
+    "From Blackboard: Calendar > Calendar settings > the “…” menu > " +
+    "Share calendar. Paste the link it gives you below. It's stored only on this computer.",
   save: "Save",
   pasteLinkFirst: "Paste your calendar link first.",
   calendarOnlyToggle: "Can't sign in? Use only your calendar link",
   calendarOnlyHint:
-    "If your university's login doesn't work in the app (for example, it only takes a passkey), you can still see your deadlines and get reminders. In Blackboard: Calendario > Ajustes del calendario > the “…” menu > Compartir calendario, and paste the link here. Updates, course names, downloads and sync need signing in.",
+    "If your university's login doesn't work in the app (for example, it only takes a passkey), you can still see your deadlines and get reminders. In Blackboard: Calendar > Calendar settings > the “…” menu > Share calendar, and paste the link here. Updates, course names, downloads and sync need signing in.",
   calendarOnlyContinue: "Continue",
   settingsLockedHint: "Sign in to see the rest of the settings.",
+  savedAccountsLabel: "Saved accounts",
+  shortSitePlaceholder: "university",
+  useFullSite: "My university uses a different address",
+  useShortSite: "Use the short name (….blackboard.com)",
+  backToSavedAccounts: "Back to saved accounts",
+  pickAccount: "Pick an account first.",
+  anotherAccount: "Use another account",
+  forgetAccount: "Forget",
+  savedAccountGone: "That account's password is no longer saved. Type it again.",
   cardOrderLabel: "Main page",
   cardOrderHint: "The cards in the order you like. Only on this device.",
   cardOrderHintComputer:
@@ -249,7 +266,7 @@ const en = {
   topicDate: (topic: string) => `Date for ${topic}`,
   courseUnfilter: "Show all deadlines",
   calendarOnlyChecking: "Checking the link…",
-  calendarOnlyNotCalendar: "That doesn't look like a calendar link. Copy it again from Compartir calendario.",
+  calendarOnlyNotCalendar: "That doesn't look like a calendar link. Copy it again from Share calendar.",
   calendarOnlyFailed: (err: string) => `Couldn't open that link: ${err}`,
 
   upcoming: "Upcoming",
@@ -393,7 +410,7 @@ const es: Strings = {
   settingsTitle: "Ajustes",
   settingsDone: "Hecho",
   settingsGeneral: "General",
-  settingsBlackboard: "Universidad y Blackboard",
+  settingsBlackboard: "Cuenta",
   settingSaved: "Guardado.",
   defaultViewLabel: "Próximas entregas se abre en",
   appearanceLabel: "Apariencia",
@@ -405,9 +422,17 @@ const es: Strings = {
   siteLabel: "Web de la universidad",
   siteHint: "La dirección de Blackboard de tu universidad. Si la cambias, tendrás que iniciar sesión allí.",
   siteChangedSignIn: "Has cambiado la web de la universidad. Inicia sesión para seguir.",
-  loginLabel: "Inicio de sesión guardado",
+  loginLabel: "Tu inicio de sesión",
   noSavedLogin: "No hay ningún inicio de sesión guardado en este dispositivo.",
   changeLogin: "Cambiar",
+  changePassword: "Cambiar contraseña",
+  switchAccount: "Cambiar de cuenta",
+  loginPageIs: (host) => `Página de inicio de sesión: ${host}`,
+  loginPageBuiltIn: (host) => `Página de inicio de sesión: ${host} (incluida)`,
+  loginPageEdit: "Cambiar la página de inicio de sesión",
+  loginPageForgetAsk: (host) =>
+    `¿Olvidar ${host}? En tu próximo inicio de sesión la app preguntará antes de rellenar tus datos en la página actual de tu universidad, y la recordará.`,
+  syncAboutLink: "Qué se sincroniza y cómo se mantiene privado: ver Acerca de.",
   addLogin: "Guardar un inicio de sesión",
   loginBothNeeded: "Escribe tu usuario y tu contraseña.",
   loginSaved: "Guardado. Se usará la próxima vez que inicies sesión.",
@@ -535,15 +560,15 @@ const es: Strings = {
   checkManual: "Solo al pulsar Sincronizar",
 
   signInTitle: "Inicia sesión en Blackboard",
-  signInHint:
-    "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
-    "Escribe tu usuario y contraseña de la universidad para entrar automáticamente, o déjalos vacíos " +
-    "y entra tú en la ventana que se abre.",
+  signInHint: "Academics usa tu inicio de sesión de Blackboard para obtener la información de tus cursos.",
+  signInTypeHint:
+    "Escribe el nombre de tu universidad como aparece en su dirección de Blackboard, tu usuario y tu " +
+    "contraseña para entrar automáticamente, o déjalos vacíos y entra tú en la ventana que se abre.",
   signInButton: "Iniciar sesión",
   username: "Usuario de la universidad",
   password: "Contraseña",
   rememberLogin: "Recordar en este ordenador (se guarda en el Llavero)",
-  savedLoginAs: (user) => `Inicia sesión automáticamente como ${user}.`,
+  savedLoginAs: (user) => `Inicio de sesión guardado: ${user}.`,
   forgetLogin: "Olvidar inicio de sesión",
   signingIn: "Iniciando sesión en Blackboard…",
   autoSignInFailed:
@@ -567,9 +592,9 @@ const es: Strings = {
   signInWindowClosed: "La ventana de inicio de sesión se cerró antes de terminar.",
   signInTimeout: "Se dejó de esperar tras 10 minutos. Pulsa Iniciar sesión para volver a intentarlo.",
   signInOpenFailed: (err) => `No se pudo abrir la ventana de inicio de sesión: ${err}`,
-  phoneSignInHint:
-    "La app usa tu cuenta de Blackboard para saber a qué asignatura pertenece cada entrega. " +
-    "Escribe tu usuario y contraseña de la universidad: la app inicia sesión por ti.",
+  phoneSignInHint: "Academics usa tu inicio de sesión de Blackboard para obtener la información de tus cursos.",
+  phoneSignInTypeHint:
+    "Escribe el nombre de tu universidad como aparece en su dirección de Blackboard, tu usuario y tu contraseña: la app inicia sesión por ti.",
   phoneNeedsLogin: "Escribe primero tu usuario y contraseña de la universidad.",
   phoneWrongLogin:
     "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo o, si tu universidad inicia sesión en su propia página (Microsoft, Google…), hazlo ahí.",
@@ -590,6 +615,15 @@ const es: Strings = {
     "Si el inicio de sesión de tu universidad no funciona en la app (por ejemplo, solo acepta una llave de acceso), puedes ver tus entregas y recibir recordatorios igualmente. En Blackboard: Calendario > Ajustes del calendario > menú “…” > Compartir calendario, y pega aquí el enlace. Las novedades, los nombres de los cursos, las descargas y la sincronización necesitan iniciar sesión.",
   calendarOnlyContinue: "Continuar",
   settingsLockedHint: "Inicia sesión para ver el resto de los ajustes.",
+  savedAccountsLabel: "Cuentas guardadas",
+  shortSitePlaceholder: "universidad",
+  useFullSite: "Mi universidad usa otra dirección",
+  useShortSite: "Usar el nombre corto (….blackboard.com)",
+  backToSavedAccounts: "Volver a las cuentas guardadas",
+  pickAccount: "Elige primero una cuenta.",
+  anotherAccount: "Usar otra cuenta",
+  forgetAccount: "Olvidar",
+  savedAccountGone: "La contraseña de esa cuenta ya no está guardada. Escríbela de nuevo.",
   cardOrderLabel: "Página principal",
   cardOrderHint: "Las tarjetas en el orden que prefieras. Solo en este dispositivo.",
   cardOrderHintComputer:
