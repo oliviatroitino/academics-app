@@ -228,6 +228,8 @@ interface Settings {
   login_pages: { site: string; hosts: string[] } | null;
   /** The main page's cards, first to last. Per device. */
   card_order: CardName[];
+  /** You signed out here: no signing in by itself until you sign in again. */
+  signed_out: boolean;
 }
 
 type Appearance = "system" | "light" | "dark";
@@ -342,6 +344,7 @@ function defaultSettings(): Settings {
     login_pages: null,
     reminders: defaultReminders(),
     card_order: [...CARD_NAMES],
+    signed_out: false,
   };
 }
 
@@ -625,6 +628,49 @@ const savedAccountsList = document.querySelector<HTMLDivElement>("#saved-account
 const signInTypeHint = document.querySelector<HTMLParagraphElement>("#sign-in-type-hint")!;
 const siteRow = document.querySelector<HTMLDivElement>("#site-row")!;
 const savedAccountsBack = document.querySelector<HTMLButtonElement>("#saved-accounts-back")!;
+const shortSite = document.querySelector<HTMLLabelElement>("#short-site")!;
+const shortSiteInput = document.querySelector<HTMLInputElement>("#short-site-input")!;
+const siteModeToggle = document.querySelector<HTMLButtonElement>("#site-mode-toggle")!;
+/** The full address box instead of the short name (universities with their
+ *  own address, like learn.bu.edu). */
+let fullSiteAddress = false;
+const SHORT_SITE = /^https:\/\/([a-z0-9-]+)\.blackboard\.com\/?$/i;
+
+/** Shows the short-name box or the full address box for the address now in
+ *  the (full) website box. */
+function syncSiteFields(): void {
+  const url = blackboardUrlInput.value.trim();
+  const short = SHORT_SITE.exec(url);
+  if (short) {
+    fullSiteAddress = false;
+    shortSiteInput.value = short[1].toLowerCase();
+  } else if (url === "") {
+    shortSiteInput.value = "";
+  } else {
+    fullSiteAddress = true;
+  }
+  renderSiteMode();
+}
+
+function renderSiteMode(): void {
+  shortSite.hidden = fullSiteAddress;
+  blackboardUrlInput.hidden = !fullSiteAddress;
+  siteModeToggle.textContent = fullSiteAddress ? t().useShortSite : t().useFullSite;
+}
+
+shortSiteInput.addEventListener("input", () => {
+  const name = shortSiteInput.value.trim().toLowerCase().replace(/\.blackboard\.com.*$/, "");
+  blackboardUrlInput.value = name ? `https://${name}.blackboard.com` : "";
+});
+shortSiteInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") void signIn();
+});
+siteModeToggle.addEventListener("click", () => {
+  fullSiteAddress = !fullSiteAddress;
+  if (!fullSiteAddress) syncSiteFields();
+  renderSiteMode();
+  (fullSiteAddress ? blackboardUrlInput : shortSiteInput).focus();
+});
 savedAccountsBack.addEventListener("click", () => {
   typingNewLogin = false;
   blackboardUrlInput.value = blackboardBase();
@@ -650,7 +696,7 @@ function siteHost(site: string): string {
 /** Whether the app may sign in by itself: only with exactly one saved login.
  *  With several, you pick one on the sign-in screen each time. */
 function canSignInAutomatically(): boolean {
-  return savedUsername !== null && config.saved_accounts.length < 2;
+  return savedUsername !== null && config.saved_accounts.length < 2 && !config.settings.signed_out;
 }
 
 /** Adds (or keeps) a saved account in the list. */
@@ -726,12 +772,12 @@ function renderSavedAccounts(): void {
 
 document.querySelector("#another-account-button")!.addEventListener("click", () => {
   typingNewLogin = true;
-  void refreshSavedLogin();
-  // A new account may be at another university: start from an empty address.
+  // A new account may be at another university: start from an empty name.
   blackboardUrlInput.value = "";
+  fullSiteAddress = false;
   loginUsername.value = "";
   loginPassword.value = "";
-  blackboardUrlInput.focus();
+  void refreshSavedLogin().then(() => shortSiteInput.focus());
 });
 
 /** Username of the login saved in the Keychain, or null if none is saved. */
@@ -2200,6 +2246,10 @@ function otherAccountsCount(): number {
 }
 
 function showApp(): void {
+  if (config.settings.signed_out) {
+    config.settings.signed_out = false;
+    void saveConfig();
+  }
   signInGate.hidden = true;
   appContent.hidden = false;
   document.documentElement.classList.toggle("calendar-only-mode", calendarOnly());
@@ -2287,6 +2337,8 @@ async function refreshSavedLogin(): Promise<void> {
   savedLogin.hidden = true;
   savedLoginText.textContent = "";
   savedAccountsBack.hidden = !(typingNewLogin && config.saved_accounts.length > 0);
+  siteModeToggle.hidden = picking;
+  syncSiteFields();
   renderSavedAccounts();
 }
 
@@ -2471,6 +2523,7 @@ async function signOut(): Promise<void> {
   signOutStatus.textContent = "";
   try {
     await invoke("blackboard_sign_out");
+    config.settings.signed_out = true;
     if (calendarOnly()) {
       // Put the calendar's data away; signing in brings the account's back.
       await loadProfile(null, null);
@@ -2702,6 +2755,7 @@ function applyLanguage(): void {
   setLanguage(language);
   languageSelect.value = language;
   applyStaticText();
+  renderSiteMode();
   if (isPhone) {
     // No Blackboard window on phones: the app signs in itself.
     document.querySelector('[data-i18n="signInTypeHint"]')!.textContent = t().phoneSignInTypeHint;
@@ -4845,6 +4899,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       enterApp();
     } else if (
       isPhone &&
+      !config.settings.signed_out &&
       (await invoke<boolean>("blackboard_phone_resume", { baseUrl: blackboardBase() }).catch(() => false))
     ) {
       // A session left from signing in on the university's own page.

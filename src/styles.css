@@ -1348,6 +1348,47 @@ html.phone .assignment.compact .due-short {
   margin: 0 0 1rem;
 }
 
+/* Sign-in screen: the university's short name, ".blackboard.com" fixed. */
+.short-site {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding-right: 0.7rem;
+}
+
+.short-site input[type="text"] {
+  border: none;
+  background: transparent;
+  min-width: 0;
+}
+
+.short-site input[type="text"]:focus {
+  outline: none;
+}
+
+.short-site:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.short-site-suffix {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.short-site[hidden],
+#blackboard-url-input[hidden] {
+  display: none;
+}
+
+.site-mode-toggle {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
 /* Sign-in screen: the logins saved on this device. */
 .saved-accounts {
   margin-top: 0.75rem;

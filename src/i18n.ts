@@ -171,8 +171,8 @@ const en = {
   signInTitle: "Sign in to Blackboard",
   signInHint: "Academics uses your Blackboard login to fetch your course information.",
   signInTypeHint:
-    "Type your university's Blackboard address and your username and password to sign in " +
-    "automatically, or leave them empty and sign in yourself in the window that opens.",
+    "Type your university's name as in its Blackboard address, and your username and password to " +
+    "sign in automatically, or leave them empty and sign in yourself in the window that opens.",
   signInButton: "Sign in",
   username: "University username",
   password: "Password",
@@ -203,7 +203,7 @@ const en = {
   signInOpenFailed: (err: string) => `Couldn't open the sign-in window: ${err}`,
   phoneSignInHint: "Academics uses your Blackboard login to fetch your course information.",
   phoneSignInTypeHint:
-    "Type your university's Blackboard address and your username and password: the app signs in for you.",
+    "Type your university's name as in its Blackboard address, and your username and password: the app signs in for you.",
   phoneNeedsLogin: "Type your university username and password first.",
   phoneWrongLogin:
     "Blackboard didn't accept that username and password. Check them and try again, or, if your university signs in on its own page (Microsoft, Google…), sign in there.",
@@ -225,6 +225,9 @@ const en = {
   calendarOnlyContinue: "Continue",
   settingsLockedHint: "Sign in to see the rest of the settings.",
   savedAccountsLabel: "Saved accounts",
+  shortSitePlaceholder: "university",
+  useFullSite: "My university uses a different address",
+  useShortSite: "Use the short name (….blackboard.com)",
   backToSavedAccounts: "Back to saved accounts",
   pickAccount: "Pick an account first.",
   anotherAccount: "Use another account",
@@ -543,8 +546,8 @@ const es: Strings = {
   signInTitle: "Inicia sesión en Blackboard",
   signInHint: "Academics usa tu inicio de sesión de Blackboard para obtener la información de tus cursos.",
   signInTypeHint:
-    "Escribe la dirección de Blackboard de tu universidad, tu usuario y tu contraseña para entrar " +
-    "automáticamente, o déjalos vacíos y entra tú en la ventana que se abre.",
+    "Escribe el nombre de tu universidad como aparece en su dirección de Blackboard, tu usuario y tu " +
+    "contraseña para entrar automáticamente, o déjalos vacíos y entra tú en la ventana que se abre.",
   signInButton: "Iniciar sesión",
   username: "Usuario de la universidad",
   password: "Contraseña",
@@ -575,7 +578,7 @@ const es: Strings = {
   signInOpenFailed: (err) => `No se pudo abrir la ventana de inicio de sesión: ${err}`,
   phoneSignInHint: "Academics usa tu inicio de sesión de Blackboard para obtener la información de tus cursos.",
   phoneSignInTypeHint:
-    "Escribe la dirección de Blackboard de tu universidad, tu usuario y tu contraseña: la app inicia sesión por ti.",
+    "Escribe el nombre de tu universidad como aparece en su dirección de Blackboard, tu usuario y tu contraseña: la app inicia sesión por ti.",
   phoneNeedsLogin: "Escribe primero tu usuario y contraseña de la universidad.",
   phoneWrongLogin:
     "Blackboard no ha aceptado ese usuario y contraseña. Revísalos y vuelve a intentarlo o, si tu universidad inicia sesión en su propia página (Microsoft, Google…), hazlo ahí.",
@@ -597,6 +600,9 @@ const es: Strings = {
   calendarOnlyContinue: "Continuar",
   settingsLockedHint: "Inicia sesión para ver el resto de los ajustes.",
   savedAccountsLabel: "Cuentas guardadas",
+  shortSitePlaceholder: "universidad",
+  useFullSite: "Mi universidad usa otra dirección",
+  useShortSite: "Usar el nombre corto (….blackboard.com)",
   backToSavedAccounts: "Volver a las cuentas guardadas",
   pickAccount: "Elige primero una cuenta.",
   anotherAccount: "Usar otra cuenta",

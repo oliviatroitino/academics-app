@@ -37,13 +37,29 @@
         <!-- Typing a login: with none saved, or after "Use another account". -->
         <p class="hint" id="sign-in-type-hint" data-i18n="signInTypeHint"></p>
         <div class="row" id="site-row">
+          <!-- Most universities: just the name before .blackboard.com. -->
+          <label class="short-site" id="short-site">
+            <input
+              id="short-site-input"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              data-i18n-placeholder="shortSitePlaceholder"
+            />
+            <span class="short-site-suffix">.blackboard.com</span>
+          </label>
+          <!-- Universities with their own address (learn.bu.edu…). -->
           <input
             id="blackboard-url-input"
             type="url"
             placeholder="https://yourschool.blackboard.com"
             autocomplete="off"
+            hidden
           />
         </div>
+        <button id="site-mode-toggle" class="link-button site-mode-toggle" type="button"></button>
         <!-- Optional: filled into the university login page for you. Stored in
              the macOS Keychain when "Remember" is ticked. -->
         <div id="login-fields" class="login-fields">

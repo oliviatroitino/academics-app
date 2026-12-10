@@ -408,6 +408,12 @@ async fn blackboard_sign_out(app: AppHandle) -> Result<(), String> {
     #[cfg(mobile)]
     {
         app.state::<PhoneSession>().reset();
+        // The university's login page ran in the app's own view: its cookies
+        // would bring the session back at the next launch.
+        if let Some(main) = app.get_webview_window("main") {
+            main.clear_all_browsing_data()
+                .map_err(|e| format!("couldn't sign out: {e}"))?;
+        }
         return Ok(());
     }
     #[allow(unreachable_code)]
