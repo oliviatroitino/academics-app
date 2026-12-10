@@ -189,6 +189,154 @@ body.in-settings #sign-in-gate {
   display: none;
 }
 
+/* A course's page also takes the place of the main page. */
+body.in-course #app-content {
+  display: none;
+}
+
+.course-page-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+
+.course-page-title .course-dot {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+}
+
+.course-page-sub {
+  margin: 0 0 1rem;
+}
+
+.course-page .card {
+  margin-bottom: 1.25rem;
+}
+
+.course-page .card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+/* Coming up and Professor and class side by side on wide windows. */
+.course-page-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .course-page-top {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/* "Professor and class" (phones: "Course info", closed until tapped). */
+.course-info-card > summary {
+  list-style: none; /* no triangle */
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.course-info-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.course-info-card[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.course-info-fields {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.course-info-fields label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.course-info-fields input,
+.course-info-fields textarea {
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.course-info-fields textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.course-page .topics ol {
+  margin: 0;
+}
+
+/* A topic's title on the left, its date on the right. */
+.topic-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.topic-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.topic-date-wrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+.topic-date-icon {
+  display: none;
+}
+
+/* Phones: an empty date box shows a calendar icon (tapping opens the picker). */
+.phone .topic-date-wrap.empty input[type="date"].topic-date {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 2.4rem;
+  min-height: 1.9rem;
+  color: transparent;
+}
+
+.phone .topic-date-wrap.empty .topic-date-icon {
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.course-page .topic-description {
+  text-align: justify;
+  hyphens: auto;
+}
+
+/* Just wide enough for the date (inputs otherwise stretch to fill the row). */
+input[type="date"].topic-date {
+  flex: none;
+  width: auto;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.course-professor {
+  margin-top: 0.15rem;
+}
+
 .settings-top {
   display: flex;
   align-items: baseline;

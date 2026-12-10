@@ -174,9 +174,9 @@ Each section is its own branch and PR.
       one line: the title cut with "…" when too long, date and time on the
       right; the course line appears only when a row is expanded
 - [x] Sync between devices: status, last synced, Sync now, turn off here
-- [ ] Dev section, unlocked by tapping the version in About 7 times: test
+- [x] Dev section, unlocked by tapping the version in About 7 times: test
       reminder, scheduled reminders, sync log, clear "notified" marks
-- [ ] About (version, check for updates); later Appearance (light/dark) with
+- [x] About (version, check for updates); later Appearance (light/dark) with
       the aesthetic update
 - [x] **GitHub Mac build stays unsigned** (decided 9 Dec 2026): signing it
       with the Apple Development certificate would put your email and full
@@ -211,6 +211,15 @@ Each section is its own branch and PR.
       sign-in screen. Its own profile; deadlines, reminders, own items and
       Done marks only (no Updates, Courses, downloads or sync). Sign out
       puts it away.
+- [x] **Course page:** each course opens on its own page: what's coming up,
+      the topic checklist (moved off the main page) with a date per topic
+      (covered in class, to review, planned…), and the professor's email, office hours,
+      classroom and notes (synced).
+- [ ] **Files per topic:** attach your own class notes to each topic. Too
+      big for the encrypted sync: kept in the topic's folder on each device
+      (inside the per-person downloads folder). Needs its own design.
+- [ ] **Custom card order on the homepage:** reorganize the cards
+      (Upcoming, Updates, Courses…) in the order you like.
 
 ## Back burner
 
