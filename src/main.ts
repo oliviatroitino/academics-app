@@ -718,9 +718,10 @@ function applyLocalSyncable(synced: Syncable): void {
     const done = synced.prefs[`topics_done:${course.id}`];
     if (Array.isArray(done) && done.every((d) => typeof d === "string")) course.topics_done = done;
     const info = synced.prefs[`course_info:${course.id}`];
-    if (info === null || isCourseInfo(info)) course.info = info;
+    // Copies, so editing them later never changes the synced document too.
+    if (info === null || isCourseInfo(info)) course.info = info && { ...info };
     const dates = synced.prefs[`topic_dates:${course.id}`];
-    if (dates === null || isTopicDates(dates)) course.topic_dates = dates;
+    if (dates === null || isTopicDates(dates)) course.topic_dates = dates && { ...dates };
   }
   if (isReminderSettings(synced.prefs.reminders)) config.settings.reminders = synced.prefs.reminders;
   const view = synced.prefs.default_view;
@@ -3458,7 +3459,9 @@ function renderCoursePage(): void {
     }
     input.value = course.info?.[key] ?? "";
     input.addEventListener("change", async () => {
-      const info: CourseInfo = course.info ?? { email: "", hours: "", room: "", notes: "" };
+      // A new object: the old one may be the last synced copy's own, and
+      // changing that in place would hide the change from sync.
+      const info: CourseInfo = { email: "", hours: "", room: "", notes: "", ...(course.info ?? {}) };
       info[key] = input.value.trim();
       course.info = Object.values(info).some((v) => v !== "") ? info : null;
       await saveConfig();
