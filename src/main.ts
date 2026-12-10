@@ -2472,6 +2472,13 @@ function formatDay(date: Date): string {
   });
 }
 
+/** dd/mm, no weekday or year (deadline cards on phones). */
+function shortDay(date: Date): string {
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}`;
+}
+
 function addDays(date: Date, days: number): Date {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
@@ -2506,11 +2513,12 @@ function groupTitle(group: Group): string {
 }
 
 /** Under Today / Tomorrow only the time is needed; elsewhere the day too. */
-function formatDue(event: CalendarEvent, group: Group | null): string {
+function formatDue(event: CalendarEvent, group: Group | null, short = false): string {
   const timeOnly = group === "today" || group === "tomorrow";
-  if (event.allDay) return timeOnly ? t().allDay : formatDay(event.start);
+  const day = short ? shortDay(event.start) : formatDay(event.start);
+  if (event.allDay) return timeOnly ? t().allDay : day;
   const time = formatTime(event.start);
-  return timeOnly ? time : `${formatDay(event.start)}, ${time}`;
+  return timeOnly ? time : `${day}, ${time}`;
 }
 
 // --- Dashboard ---------------------------------------------------------------
@@ -2597,7 +2605,15 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
 
   const due = document.createElement("div");
   due.className = "due";
-  due.textContent = formatDue(event, group);
+  // Phones: dd/mm on a closed card, so the title has room; the full date
+  // once it's opened.
+  const dueLong = document.createElement("span");
+  dueLong.className = "due-long";
+  dueLong.textContent = formatDue(event, group);
+  const dueShort = document.createElement("span");
+  dueShort.className = "due-short";
+  dueShort.textContent = formatDue(event, group, true);
+  due.append(dueLong, dueShort);
 
   const doneButton = document.createElement("button");
   doneButton.type = "button";
@@ -2615,7 +2631,11 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.className = "edit-button";
-    editButton.textContent = "✎";
+    // Feather's pencil (the ✎ character was tiny on phones).
+    editButton.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>';
     editButton.title = t().editItem;
     editButton.setAttribute("aria-label", t().editItem);
     // Looked up on click: a sync may have swapped in a fresh copy since this row was drawn.

@@ -957,6 +957,15 @@ button:hover {
   color: var(--muted);
 }
 
+.assignment .due-short,
+html.phone .assignment.compact .due-long {
+  display: none;
+}
+
+html.phone .assignment.compact .due-short {
+  display: inline;
+}
+
 .assignment.overdue .due {
   color: var(--overdue);
   font-weight: 600;
@@ -1786,6 +1795,22 @@ html.phone .assignment .done-button,
 html.phone .assignment .edit-button {
   min-height: 34px;
   min-width: 40px;
+}
+
+.assignment .edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.assignment .edit-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+html.phone .assignment .edit-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* No hover on touch screens: don't leave rows highlighted after a tap. */
