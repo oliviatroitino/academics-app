@@ -36,6 +36,8 @@ import {
 interface Topic {
   title: string;
   description: string;
+  /** Its Blackboard content id (where its files are), if known. */
+  id?: string;
 }
 
 interface Course {
@@ -1393,6 +1395,7 @@ function renderDownloadAll(course: Course): HTMLDivElement {
     if (state?.running) {
       state.stopping = true;
       showDownloadAll(course.id);
+      showTopicDownload(course.id);
     } else {
       void downloadEverything(course);
     }
@@ -1450,7 +1453,29 @@ function folderChain(item: NewContent, byId: Map<string, NewContent>): string[] 
   return folders;
 }
 
-async function downloadEverything(course: Course): Promise<void> {
+/** Where a download's progress is kept: the course, or one of its topics. */
+function downloadKey(course: Course, topic?: Topic): string {
+  return topic ? `${course.id}|${topic.title}` : course.id;
+}
+
+/** Whether `item` is `root` or inside it. */
+function isWithin(item: NewContent, rootId: string, byId: Map<string, NewContent>): boolean {
+  let current: NewContent | undefined = item;
+  for (let hops = 0; current && hops < 20; hops++) {
+    if (current.id === rootId) return true;
+    current = byId.get(current.parent_id ?? "");
+  }
+  return false;
+}
+
+/** Downloads a course's files, or only one topic's (its Blackboard folder),
+ *  into the course's download folder, sorted by Blackboard folder. */
+async function downloadEverything(course: Course, topic?: Topic): Promise<void> {
+  const key = downloadKey(course, topic);
+  const show = () => {
+    showTopicDownload(key);
+    if (!topic) showDownloadAll(course.id);
+  };
   const state: DownloadAllState = {
     running: true,
     stopping: false,
@@ -1460,17 +1485,27 @@ async function downloadEverything(course: Course): Promise<void> {
     failed: 0,
     error: null,
   };
-  downloadAllStates.set(course.id, state);
-  showDownloadAll(course.id);
+  downloadAllStates.set(key, state);
+  show();
   try {
     const contents = await invoke<NewContent[]>("blackboard_course_contents", {
       baseUrl: blackboardBase(),
       courseId: course.id,
     });
     const byId = new Map(contents.map((c) => [c.id, c]));
-    const queue = contents.filter((c) => !c.folder);
+    let queue = contents.filter((c) => !c.folder);
+    if (topic) {
+      // Its folder by id; topics saved before ids were kept: by title.
+      const root =
+        (topic.id ? byId.get(topic.id) : undefined) ??
+        contents.find((c) => c.folder && c.title === topic.title) ??
+        contents.find((c) => c.title === topic.title);
+      queue = root ? queue.filter((c) => isWithin(c, root.id, byId)) : [];
+      // Where its files go: the folders above it, then its own.
+      if (root) topicFolders.set(key, root.folder ? [...folderChain(root, byId), root.title] : folderChain(root, byId));
+    }
     state.total = queue.length;
-    showDownloadAll(course.id);
+    show();
     // Three at a time, like the course details.
     const worker = async () => {
       for (let item = queue.shift(); item && !state.stopping; item = queue.shift()) {
@@ -1494,7 +1529,7 @@ async function downloadEverything(course: Course): Promise<void> {
           }
         }
         state.done++;
-        showDownloadAll(course.id);
+        show();
       }
     };
     await Promise.all([worker(), worker(), worker()]);
@@ -1503,8 +1538,94 @@ async function downloadEverything(course: Course): Promise<void> {
   }
   state.running = false;
   state.stopping = false;
-  showDownloadAll(course.id);
+  show();
 }
+
+/** Each downloaded topic's folders inside the course's download folder. */
+const topicFolders = new Map<string, string[]>();
+
+/** "Show in Finder" and the like, for this device. */
+function showFolderLabel(): string {
+  if (isPhone) return t().openInFiles;
+  return navigator.userAgent.includes("Windows") ? t().showInExplorer : t().showInFinder;
+}
+
+/** The live parts of each topic's download (icon and status line). */
+const topicDownloadViews = new Map<string, { button: HTMLButtonElement; status: HTMLDivElement; open: HTMLButtonElement; text: HTMLSpanElement }>();
+
+const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>';
+
+function showTopicDownload(key: string): void {
+  const view = topicDownloadViews.get(key);
+  if (!view) return;
+  const state = downloadAllStates.get(key);
+  const running = state?.running ?? false;
+  view.button.innerHTML = running ? STOP_ICON : DOWNLOAD_ICON;
+  const label = running ? t().downloadAllStop : key.includes("|") ? t().topicDownload : t().downloadAll;
+  view.button.title = label;
+  view.button.setAttribute("aria-label", label);
+  view.button.disabled = state?.stopping ?? false;
+  view.button.classList.toggle("running", running);
+  let text = "";
+  if (state?.error) text = state.error;
+  else if (state?.running && state.total === 0) text = t().downloadAllListing;
+  else if (state?.running) text = t().topicDownloadProgress(state.done, state.total);
+  else if (state && state.total === 0) text = t().topicDownloadNothing;
+  else if (state) {
+    text = state.saved === 0 ? t().downloadAllNothingNew : t().downloadAllSaved(state.saved);
+    if (state.failed > 0) text += ` ${t().downloadAllFailed(state.failed)}`;
+    if (state.done < state.total) text += ` ${t().downloadAllStopped}`;
+  }
+  view.text.textContent = text;
+  view.status.hidden = text === "";
+  // Its files are there (new or already downloaded): offer the folder.
+  view.open.hidden = !state || running || state.error !== null || state.total === 0;
+  view.open.lastElementChild!.textContent = showFolderLabel();
+}
+
+/** A download icon and its status line (progress, Show in Finder): for one
+ *  topic, or (no topic) the whole course, sharing Settings' Download all. */
+function downloadControls(course: Course, topic?: Topic): { button: HTMLButtonElement; status: HTMLDivElement } {
+  const key = downloadKey(course, topic);
+  const download = document.createElement("button");
+  download.type = "button";
+  download.className = "topic-download";
+  download.addEventListener("click", () => {
+    const state = downloadAllStates.get(key);
+    if (state?.running) {
+      state.stopping = true;
+      showTopicDownload(key);
+      if (!topic) showDownloadAll(course.id);
+    } else {
+      void downloadEverything(course, topic);
+    }
+  });
+  const status = document.createElement("div");
+  status.className = "hint topic-download-status";
+  const statusText = document.createElement("span");
+  const openFolder = document.createElement("button");
+  openFolder.type = "button";
+  openFolder.className = "topic-open-folder";
+  openFolder.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span></span>';
+  openFolder.addEventListener("click", async () => {
+    try {
+      await invoke("blackboard_show_course_folder", {
+        courseName: displayName(course),
+        subfolders: topicFolders.get(key) ?? null,
+      });
+    } catch (err) {
+      statusText.textContent = String(err);
+    }
+  });
+  status.append(statusText, openFolder);
+  topicDownloadViews.set(key, { button: download, status, open: openFolder, text: statusText });
+  showTopicDownload(key);
+  return { button: download, status };
+}
+
+/** Topics whose description is opened up on the course page (closed by default). */
+const openTopics = new Set<string>();
 
 function renderCourseSetting(course: Course): HTMLDivElement {
   const row = document.createElement("div");
@@ -3331,7 +3452,7 @@ function renderTopicList(course: Course): HTMLOListElement {
       item.classList.toggle("topic-done", done);
       // Tick a topic off once you've studied it.
       const label = document.createElement("label");
-      label.className = "topic-title";
+      label.className = "topic-check";
       const check = document.createElement("input");
       check.type = "checkbox";
       check.checked = done;
@@ -3342,9 +3463,15 @@ function renderTopicList(course: Course): HTMLOListElement {
         await saveConfig();
         renderAll();
       });
+      // The title opens/closes the description (the checkbox alone ticks it).
       const text = document.createElement("span");
+      text.className = "topic-name";
       text.textContent = topic.title;
-      label.append(check, text);
+      label.append(check);
+      label.addEventListener("click", (e) => {
+        if (e.target !== check) e.preventDefault();
+      });
+      const key = downloadKey(course, topic);
       // A date of your choosing (covered in class, to review, planned…; synced).
       const row = document.createElement("div");
       row.className = "topic-row";
@@ -3377,14 +3504,42 @@ function renderTopicList(course: Course): HTMLOListElement {
       // Title and description on the left, so the text stops before the date.
       const main = document.createElement("div");
       main.className = "topic-main";
-      main.appendChild(label);
+      const head = document.createElement("div");
+      head.className = "topic-title";
+      head.append(label, text);
+      main.appendChild(head);
       if (topic.description) {
         const description = document.createElement("div");
         description.className = "topic-description";
         description.textContent = topic.description;
+        const open = openTopics.has(key);
+        description.hidden = !open;
+        text.classList.add("has-description");
+        text.tabIndex = 0;
+        text.setAttribute("role", "button");
+        text.setAttribute("aria-expanded", String(open));
+        const toggle = () => {
+          const opening = !openTopics.has(key);
+          if (opening) openTopics.add(key);
+          else openTopics.delete(key);
+          description.hidden = !opening;
+          text.setAttribute("aria-expanded", String(opening));
+        };
+        text.addEventListener("click", toggle);
+        text.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          toggle();
+        });
         main.appendChild(description);
       }
-      row.append(main, dateWrap);
+      // Its files: a download icon beside the date (into the course's folder).
+      const { button: download, status } = downloadControls(course, topic);
+      main.appendChild(status);
+      const actions = document.createElement("div");
+      actions.className = "topic-actions";
+      actions.append(dateWrap, download);
+      row.append(main, actions);
       item.appendChild(row);
       list.appendChild(item);
     }
@@ -3503,6 +3658,19 @@ function renderCoursePage(): void {
     percent.className = "topic-progress";
     percent.textContent = `${progress} %`;
     topicsCard.querySelector("h3")!.append(" ", percent);
+  }
+  // Download all (also in Settings → Courses): top right of the card.
+  if (!calendarOnly()) {
+    const { button, status } = downloadControls(course);
+    const heading = topicsCard.querySelector("h3")!;
+    const header = document.createElement("div");
+    header.className = "course-card-header";
+    heading.replaceWith(header);
+    // Computers: the result beside the icon; phones: below the title.
+    const actions = document.createElement("div");
+    actions.className = "course-card-actions";
+    actions.append(status, button);
+    header.append(heading, actions);
   }
   if (course.topics.length === 0) {
     const none = document.createElement("p");
