@@ -217,9 +217,82 @@ interface Settings {
    *  this Blackboard site; the saved login is only filled there (and on
    *  Blackboard itself). Per device. */
   login_pages: { site: string; hosts: string[] } | null;
+  /** The main page's cards, first to last. Per device. */
+  card_order: CardName[];
 }
 
 type Appearance = "system" | "light" | "dark";
+
+type CardName = "upcoming" | "updates" | "courses";
+const CARD_NAMES: CardName[] = ["upcoming", "updates", "courses"];
+
+/** A saved order, fixed up: each card once, any missing one at the end. */
+function cardOrder(): CardName[] {
+  const saved = Array.isArray(config.settings.card_order) ? config.settings.card_order : [];
+  const order = saved.filter((c, i): c is CardName => CARD_NAMES.includes(c) && saved.indexOf(c) === i);
+  for (const c of CARD_NAMES) if (!order.includes(c)) order.push(c);
+  return order;
+}
+
+/** The order shown: phones, all three; computers, Upcoming always first (the
+ *  wide left column, which the month calendar needs), then the other two. */
+function shownCardOrder(): CardName[] {
+  const order = cardOrder();
+  return isPhone ? order : ["upcoming", ...order.filter((c) => c !== "upcoming")];
+}
+
+/** Puts the cards in your order: on computers Upcoming on the left and the
+ *  others stacked on the right; on phones, top to bottom. */
+function applyCardOrder(): void {
+  const columns = document.querySelector<HTMLDivElement>(".columns")!;
+  const column = columns.querySelector<HTMLDivElement>(".column")!;
+  const card = (name: CardName) => document.querySelector<HTMLElement>(`[data-card="${name}"]`)!;
+  const [first, ...rest] = shownCardOrder();
+  columns.insertBefore(card(first), column);
+  for (const name of rest) column.appendChild(card(name));
+}
+
+const cardOrderList = document.querySelector<HTMLOListElement>("#card-order")!;
+
+function renderCardOrder(): void {
+  cardOrderList.innerHTML = "";
+  document.querySelector('[data-i18n="cardOrderHint"]')!.textContent = isPhone
+    ? t().cardOrderHint
+    : t().cardOrderHintComputer;
+  // Computers: only the cards on the right can be moved.
+  const order = shownCardOrder().filter((c) => isPhone || c !== "upcoming");
+  const label: Record<CardName, string> = {
+    upcoming: t().upcoming,
+    updates: t().updates,
+    courses: t().courses,
+  };
+  order.forEach((name, i) => {
+    const item = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = label[name];
+    const move = (to: number, arrow: string, title: string) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "card-order-move";
+      button.textContent = arrow;
+      button.title = title;
+      button.setAttribute("aria-label", `${title}: ${label[name]}`);
+      button.disabled = to < 0 || to >= order.length;
+      button.addEventListener("click", async () => {
+        const next = [...order];
+        [next[i], next[to]] = [next[to], next[i]];
+        config.settings.card_order = isPhone ? next : ["upcoming", ...next];
+        await saveConfig();
+        applyCardOrder();
+        renderCardOrder();
+        cardOrderList.querySelectorAll<HTMLButtonElement>("button")[to * 2 + (arrow === "↑" ? 0 : 1)]?.focus();
+      });
+      return button;
+    };
+    item.append(text, move(i - 1, "↑", t().cardOrderUp), move(i + 1, "↓", t().cardOrderDown));
+    cardOrderList.appendChild(item);
+  });
+}
 
 // Settings → General → Appearance. Also kept in localStorage, so the right
 // colours show from the first frame, before the settings file is read.
@@ -259,6 +332,7 @@ function defaultSettings(): Settings {
     appearance: "system",
     login_pages: null,
     reminders: defaultReminders(),
+    card_order: [...CARD_NAMES],
   };
 }
 
@@ -917,6 +991,7 @@ function showSettingsSection(name: string): void {
 
 /** Puts the current values into the page's fields. */
 function fillSettings(): void {
+  renderCardOrder();
   defaultViewSelect.value = config.settings.default_view;
   checkEverySelect.value = checkEvery();
   siteInput.value = blackboardBase();
@@ -4400,6 +4475,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   isPhone = await invoke<boolean>("is_phone").catch(() => false);
   document.documentElement.classList.toggle("phone", isPhone);
   await loadConfig();
+  applyCardOrder();
   // The Upcoming view to open in, unless it's "the one you used last".
   if (config.settings.default_view !== "last") config.upcoming_view = config.settings.default_view;
   applyLanguage();
