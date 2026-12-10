@@ -2574,11 +2574,15 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
   if (event.ownId) title.title = t().ownBadgeHint;
   left.appendChild(title);
 
+  // Notes and the course line: under the title and the date/buttons, using
+  // the card's full width.
+  const details = document.createElement("div");
+  details.className = "details";
   if (event.ownId && event.description) {
     const notes = document.createElement("div");
     notes.className = "notes";
     notes.textContent = event.description;
-    left.appendChild(notes);
+    details.appendChild(notes);
   }
 
   if (course) {
@@ -2588,7 +2592,7 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
     dot.className = "course-dot";
     const prof = professorFor(course);
     courseLine.append(dot, prof ? `${displayName(course)} · ${prof}` : displayName(course));
-    left.appendChild(courseLine);
+    details.appendChild(courseLine);
   }
 
   const due = document.createElement("div");
@@ -2624,6 +2628,7 @@ function renderAssignmentRow(event: CalendarEvent, group: Group | null): HTMLDiv
 
   row.appendChild(left);
   row.appendChild(right);
+  if (details.childElementCount > 0) row.appendChild(details);
   return row;
 }
 
