@@ -231,15 +231,63 @@ Each section is its own branch and PR.
       page read-only with ✎, Sign out and Switch account (straight into
       another saved account). Check Blackboard and the calendar link moved
       to Sync; What syncs and Privacy to About.
+- [ ] **Downloads per topic on the course page:** each topic's files
+      downloadable from its row (e.g. the checkbox marks it done, clicking
+      the topic's name downloads its files). Pairs with "Files per topic".
 - [ ] **Test with a second person (CEU):** Switch account both ways, and
       saved accounts on the phone (adding one with "Use another account",
       picking each, signing out stays signed out).
-- [ ] **App Store check:** verify whether the app meets the App Store
-      rules (and Google Play's, for Android), or what it would take, given
-      how much it relies on Blackboard: its name and logo, reading
-      Blackboard's private web API with the user's session, filling logins
-      on university pages, and the sync server. Also Apple's privacy
-      labels and a privacy policy.
+- [x] **App Store check:** done Dec 2026, see "Publishing" below.
+
+## Publishing: App Store, TestFlight, Google Play
+
+Checked Dec 2026 against Apple's guidelines of Oct 16, 2026. Today the app
+ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
+
+**Blocker:** permission from Anthology (Blackboard's owner).
+- [ ] Email Anthology for permission (draft in the chat, Dec 2026): to use
+      Blackboard's name to describe the app (Apple 5.2.1, Play's IP
+      policy) and to access Blackboard with the student's own session
+      (Apple 5.2.2: "specifically permitted ... Authorization must be
+      provided upon request"). Or the official route: the REST API with an
+      app key, which each university's admin registers.
+
+**Needed (about a day in total):**
+- [ ] Paid Apple Developer Program account (99 USD/year): App Store and
+      TestFlight need it. Google Play: one-time 25 USD.
+- [ ] Privacy policy: a page online, linked in the app (About) and in the
+      store listing. What's stored on the device, the Keychain, the
+      encrypted sync server, and how to delete it.
+- [ ] Delete your synced data: a `sync_delete` function on the server and a
+      button in Settings → Sync (the policy must say how deletion works).
+- [ ] Apple privacy labels and Google Play's Data safety form.
+- [ ] Review demo: reviewers have no university login. A demo mode with
+      sample courses and deadlines, or a test account from a university.
+- [ ] Export compliance: `ITSAppUsesNonExemptEncryption` in Info.plist
+      (sync uses standard encryption).
+- [ ] Store listing: screenshots, description, icon, age rating, support
+      address. No Blackboard logo; its name only as a description ("works
+      with Blackboard Learn") if Anthology allows it.
+
+**Paid app (eventually: cheap, one-time):**
+- Order: ask Anthology while it's free, but say up front a small price is
+  planned (Apple 5.2.2 names "monetizes access to" a third-party service).
+  Expect a partner programme or commercial terms rather than a plain yes.
+- [ ] EU trader status (Digital Services Act): the App Store and Google
+      Play show the seller's name, address, phone and email publicly. Use
+      a business address or PO box, not home.
+- [ ] Ask a gestor: registering as autónoma, and declaring the store
+      payouts. Store cut: 15% (Apple Small Business, Google's first 1M).
+- [ ] Price options: one-time price, or free with an optional tip
+      (in-app purchase).
+
+**Support without the stores (needs no permission):**
+- [ ] GitHub Sponsors on the repo, linked from the GitHub releases page.
+- [ ] Ko-fi page, linked from the releases page and the README.
+
+**Already fine:** logins in the Keychain; no Sign in with Apple needed
+(4.8 exempts existing education accounts); no in-app account deletion
+needed (the app doesn't create accounts).
 
 ## Back burner
 
