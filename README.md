@@ -3,7 +3,7 @@
 # Academics
 
 A desktop app that puts your Blackboard deadlines and courses in one place,
-with reminders before things are due. Made for UCJC's Blackboard.
+with reminders before things are due.
 
 Deadlines come straight from your Blackboard calendar once you're signed in,
 each with its course, professors and topics. Nothing to set up besides
