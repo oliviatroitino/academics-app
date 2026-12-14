@@ -2301,3 +2301,18 @@ html.phone .assignment .edit-button svg {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* Settings → Sync: Delete synced data. */
+.danger-link {
+  color: var(--overdue);
+}
+
+/* About → Privacy policy. */
+.privacy-policy h4 {
+  margin: 0.8rem 0 0.2rem;
+  font-size: 0.85rem;
+}
+
+.privacy-policy p {
+  margin: 0 0 0.4rem;
+}

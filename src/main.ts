@@ -1106,6 +1106,8 @@ async function syncDevices(reason: SyncReason): Promise<void> {
     }
   } finally {
     deviceSyncRunning = false;
+    // The status above was drawn while still running ("Syncing…"): redraw.
+    renderSyncSettings();
     if (deviceSyncAgain) {
       deviceSyncAgain = false;
       scheduleDeviceSync("again");
@@ -1417,6 +1419,57 @@ syncEnabledInput.addEventListener("change", async () => {
   }
   renderSyncSettings();
 });
+
+// Delete synced data: your encrypted copy on the server goes, and sync turns
+// off here (each device keeps its own data; others re-upload if still on).
+const syncDeleteButton = document.querySelector<HTMLButtonElement>("#sync-delete-button")!;
+syncDeleteButton.addEventListener("click", async () => {
+  const yes = await ask(t().syncDeleteAsk, { title: t().syncDelete, kind: "warning" });
+  if (!yes) return;
+  syncDeleteButton.disabled = true;
+  syncSettingsStatus.textContent = t().syncDeleting;
+  syncSettingsDetail.textContent = "";
+  let deleted: boolean;
+  try {
+    // The key opening your copy: computers keep it only while sync runs, so
+    // with sync off it's made again here (from the saved login).
+    if (!deviceSyncReady && !appContent.hidden) {
+      await invoke<boolean>("sync_unlock", { baseUrl: blackboardBase(), password: null }).catch(() => false);
+    }
+    deleted = await invoke<boolean>("sync_delete");
+  } catch (err) {
+    const code = String(err);
+    // One line: what went wrong and what to do.
+    syncSettingsStatus.textContent = code === "NO_KEY" ? t().syncDeleteNoKey : t().syncDeleteFailed(code);
+    syncSettingsDetail.textContent = "";
+    syncDeleteButton.disabled = false;
+    return;
+  }
+  config.settings.sync_enabled = false;
+  stopDeviceSync(false);
+  await saveConfig();
+  renderSyncSettings();
+  // False: the server had no copy (already deleted, or never synced).
+  syncSettingsStatus.textContent = deleted ? t().syncDeleted : t().syncNothingToDelete;
+  syncDeleteButton.disabled = false;
+});
+
+/** About → Privacy policy: headings and paragraphs from the language's text. */
+function renderPrivacyPolicy(): void {
+  const box = document.querySelector<HTMLDivElement>("#privacy-policy")!;
+  box.replaceChildren();
+  for (const [heading, text] of t().privacyPolicy) {
+    if (heading) {
+      const h = document.createElement("h4");
+      h.textContent = heading;
+      box.appendChild(h);
+    }
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = text;
+    box.appendChild(p);
+  }
+}
 
 syncNowButton.addEventListener("click", async () => {
   syncNowButton.disabled = true;
@@ -2892,6 +2945,7 @@ function applyLanguage(): void {
   languageSelect.value = language;
   applyStaticText();
   renderSiteMode();
+  renderPrivacyPolicy();
   if (isPhone) {
     // No Blackboard window on phones: the app signs in itself.
     document.querySelector('[data-i18n="signInTypeHint"]')!.textContent = t().phoneSignInTypeHint;
@@ -4608,6 +4662,7 @@ function renderUpdates(): void {
         : updatesLoaded
           ? t().noUpdates(UPDATES_DAYS)
           : t().loadingUpdates;
+    if (updatesError !== null) hint.append(" ", updatesRetryButton());
     updatesList.appendChild(hint);
     return;
   }
@@ -4630,8 +4685,25 @@ function renderUpdates(): void {
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = t().updatesFailed(updatesError);
+    hint.append(" ", updatesRetryButton());
     updatesList.appendChild(hint);
   }
+}
+
+/** "Try again" after a failed Updates check: checks again right away. */
+function updatesRetryButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "link-button";
+  button.textContent = updating ? t().checking : t().tryAgain;
+  button.disabled = updating;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = t().checking;
+    await syncUpdates();
+    renderUpdates();
+  });
+  return button;
 }
 
 // --- Notifications -----------------------------------------------------------
