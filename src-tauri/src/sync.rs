@@ -214,7 +214,7 @@ async fn rpc(function: &str, body: Value) -> Result<Value, String> {
         return Ok(value);
     }
     match value["message"].as_str() {
-        Some(m @ ("WRONG_KEY" | "CONFLICT")) => Err(m.to_string()),
+        Some(m @ ("WRONG_KEY" | "CONFLICT" | "NO_VAULT" | "FULL")) => Err(m.to_string()),
         Some(m) => Err(format!("sync server: {m}")),
         None => Err(format!("sync server: HTTP {}", status.as_u16())),
     }
@@ -256,6 +256,71 @@ pub async fn rekey(old: &VaultKey, new: &VaultKey, data: &str, base_version: i64
 /// Deletes the vault; true if there was one.
 pub async fn delete(key: &VaultKey) -> Result<bool, String> {
     rpc("sync_delete", json!({ "p_id": key.vault_id, "p_token": key.token }))
+        .await?
+        .as_bool()
+        .ok_or_else(|| "sync server: unexpected answer".into())
+}
+
+// --- Topic files ------------------------------------------------------------------
+//
+// Each file gets its own random key, kept only in the (encrypted) vault, so a
+// password change never has to re-encrypt files.
+
+/// A new file id and key (hex).
+pub fn new_file_key() -> (String, String) {
+    use chacha20poly1305::aead::rand_core::RngCore;
+    let mut id = [0u8; 16];
+    let mut key = [0u8; 32];
+    OsRng.fill_bytes(&mut id);
+    OsRng.fill_bytes(&mut key);
+    (hex::encode(id), hex::encode(key))
+}
+
+fn file_cipher(file_key: &str) -> Result<XChaCha20Poly1305, String> {
+    let bytes = hex::decode(file_key).map_err(|_| "bad file key".to_string())?;
+    XChaCha20Poly1305::new_from_slice(&bytes).map_err(|_| "bad file key".to_string())
+}
+
+/// Encrypts a file: base64(nonce + ciphertext), bound to its id.
+pub fn seal_file(file_id: &str, file_key: &str, bytes: &[u8]) -> Result<String, String> {
+    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let sealed = file_cipher(file_key)?
+        .encrypt(&nonce, Payload { msg: bytes, aad: file_id.as_bytes() })
+        .map_err(|_| "couldn't encrypt the file".to_string())?;
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&sealed);
+    Ok(BASE64.encode(out))
+}
+
+/// Decrypts what `seal_file` made.
+pub fn open_file(file_id: &str, file_key: &str, data: &str) -> Result<Vec<u8>, String> {
+    let bytes = BASE64.decode(data).map_err(|_| "unreadable file".to_string())?;
+    if bytes.len() < 24 {
+        return Err("unreadable file".into());
+    }
+    let (nonce, sealed) = bytes.split_at(24);
+    file_cipher(file_key)?
+        .decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad: file_id.as_bytes() })
+        .map_err(|_| "unreadable file".to_string())
+}
+
+pub async fn file_put(key: &VaultKey, file_id: &str, data: &str) -> Result<(), String> {
+    rpc(
+        "sync_file_put",
+        json!({ "p_id": key.vault_id, "p_token": key.token, "p_file_id": file_id, "p_data": data }),
+    )
+    .await
+    .map(|_| ())
+}
+
+/// The file's encrypted data, or None if it isn't on the server.
+pub async fn file_get(key: &VaultKey, file_id: &str) -> Result<Option<String>, String> {
+    let value = rpc("sync_file_get", json!({ "p_id": key.vault_id, "p_token": key.token, "p_file_id": file_id })).await?;
+    Ok(value.as_str().map(str::to_string))
+}
+
+pub async fn file_delete(key: &VaultKey, file_id: &str) -> Result<bool, String> {
+    rpc("sync_file_delete", json!({ "p_id": key.vault_id, "p_token": key.token, "p_file_id": file_id }))
         .await?
         .as_bool()
         .ok_or_else(|| "sync server: unexpected answer".into())

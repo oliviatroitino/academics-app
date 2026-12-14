@@ -226,9 +226,11 @@ Each section is its own branch and PR.
       download them (the topic, the course, or the item from Updates).
 - [x] **Notification for new files:** one per course per check, with the
       names; switch in Settings → Reminders.
-- [ ] **Sync topic files between devices:** your attached notes on every
-      device (eventually). Needs storage that fits files (iCloud Drive,
-      the sync server with size limits, or similar): its own design.
+- [x] **Sync topic files between devices:** files attached with the
+      paperclip go to the sync server, encrypted with their own key (in the
+      vault): up to 10 MB each, 100 MB per person (`sync_files`). Other
+      devices list them and download one when tapped; deleting deletes
+      everywhere. Topics also list Blackboard files not on this device yet.
 - [x] **Custom card order on the homepage:** Settings → General → Main
       page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
       left (the calendar needs the width), Updates and Courses swap on the
