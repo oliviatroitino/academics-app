@@ -126,7 +126,10 @@ iniciar sesión.
   archivos** para toda la asignatura) en
   `<carpeta de descargas>/<asignatura>/<tema>`. **Mostrar en Finder / en el
   Explorador** (o **Abrir en Archivos** en el iPhone) abre esa carpeta, y el
-  clip añade tus propios archivos (apuntes, ejercicios) a un tema.
+  clip añade tus propios archivos (apuntes, ejercicios) a un tema. Los
+  archivos que suben los profesores después de tu última descarga aparecen
+  como "2 nuevos" en el tema y con un punto en la asignatura, con un aviso
+  (se desactiva en Ajustes → Avisos).
 - **Novedades** de los últimos 14 días: anuncios (pulsa para leerlos) y notas
   nuevas o cambiadas, con un aviso para cada una. Marca **Añadido** para ver
   también el contenido nuevo que suben los profesores; pulsa un archivo para

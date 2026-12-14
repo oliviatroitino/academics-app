@@ -322,6 +322,12 @@
                   <option value="7" data-i18n="remindExams7"></option>
                 </select>
               </label>
+              <div class="setting">
+                <div class="setting-row">
+                  <span class="setting-label" data-i18n="notifyFilesLabel"></span>
+                  <label class="switch"><input id="notify-files-on" type="checkbox" /><span class="slider"></span></label>
+                </div>
+              </div>
               <p id="reminder-status" class="hint"></p>
               <datalist id="half-hours"></datalist>
             </section>
@@ -419,6 +425,7 @@
                 <div class="row dev-buttons">
                   <button id="dev-clear-notified" type="button" data-i18n="devClearNotified"></button>
                   <button id="dev-reset-updates" type="button" data-i18n="devResetUpdates"></button>
+                  <button id="dev-fake-new-file" type="button" data-i18n="devFakeNewFile"></button>
                   <button id="dev-start-fresh" type="button" data-i18n="devStartFresh"></button>
                 </div>
                 <p id="dev-status" class="hint"></p>

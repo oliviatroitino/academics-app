@@ -221,9 +221,11 @@ Each section is its own branch and PR.
       the topic's own folder (with its Blackboard downloads), a paperclip
       icon to attach, the title opens the description and the topic's
       files (open; × deletes after asking).
-- [ ] **Mark new Blackboard files on a topic:** e.g. "2 new on
-      Blackboard" until you download them (needs design).
-- [ ] **Notification for new files:** like announcements and grades get.
+- [x] **Mark new Blackboard files on a topic:** "2 new" by the topic and a
+      dot on its download icon, a dot on the course in Courses, until you
+      download them (the topic, the course, or the item from Updates).
+- [x] **Notification for new files:** one per course per check, with the
+      names; switch in Settings → Reminders.
 - [ ] **Sync topic files between devices:** your attached notes on every
       device (eventually). Needs storage that fits files (iCloud Drive,
       the sync server with size limits, or similar): its own design.

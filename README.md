@@ -112,7 +112,9 @@ calendar link. Updates, course names, downloads and sync need signing in.
   to save a topic's files (or **Download all** for the whole course) into
   `<download folder>/<course>/<topic>`. **Show in Finder / Explorer** (or
   **Open in Files** on the iPhone) opens that folder, and the paperclip
-  attaches your own files (notes, exercises) to a topic.
+  attaches your own files (notes, exercises) to a topic. Files professors
+  add after your last download show as "2 new" on the topic and a dot on
+  the course, with a notification (switch in Settings → Reminders).
 - **Updates** from the last 14 days: announcements (click to read) and new
   or changed grades, with a notification for each. Tick **Added** to also see
   new content professors add; click a file to save it in your download
