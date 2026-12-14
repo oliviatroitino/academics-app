@@ -2,13 +2,14 @@
 
 # Academics
 
-Una app de escritorio que reúne tus entregas y asignaturas de Blackboard en
-un solo sitio, con recordatorios antes de cada fecha límite. Hecha para el
-Blackboard de la UCJC.
+Una app para Mac, Windows e iPhone que reúne tus entregas, asignaturas,
+novedades y archivos de Blackboard en un solo sitio, con recordatorios antes
+de cada fecha límite.
 
 Las entregas salen directamente de tu calendario de Blackboard al iniciar
 sesión, cada una con su asignatura, profesores y temas. No hay nada que
-configurar aparte de iniciar sesión. Disponible en español e inglés.
+configurar aparte de iniciar sesión. Funciona con el Blackboard de tu
+universidad (probada en la UCJC y en U-tad). Disponible en español e inglés.
 
 ## Instalación
 
@@ -68,11 +69,18 @@ gratuito, consulta
 ## Primer uso
 
 1. **Idioma:** elige **English** o **Español** arriba a la derecha.
-2. **Inicia sesión:** escribe tu usuario y contraseña de la UCJC, deja marcado
-   **Recordar en este ordenador** y pulsa **Iniciar sesión**. Se abre una
-   ventana de Blackboard, la app rellena por ti la página de acceso de la
-   UCJC y la ventana se cierra sola cuando has entrado. A partir de entonces,
-   la app inicia sesión sola.
+2. **Inicia sesión:** escribe el nombre de tu universidad tal como aparece en
+   su dirección de Blackboard (`<nombre>.blackboard.com`; **Mi universidad
+   usa otra dirección** para cualquier otra), tu usuario y contraseña de la
+   universidad, deja marcado **Recordar en este ordenador** y pulsa
+   **Iniciar sesión**. Se abre una ventana de Blackboard y la app rellena por
+   ti la página de acceso de tu universidad (la primera vez en una página de
+   acceso nueva, pregunta antes de rellenarla). La ventana se cierra sola
+   cuando has entrado y, a partir de entonces, la app inicia sesión sola.
+
+Los inicios de sesión guardados aparecen como **Cuentas guardadas** en la
+pantalla de acceso, para cambiar de una cuenta a otra (Ajustes → Cuenta →
+**Otras cuentas**).
 
 Tus entregas y asignaturas aparecen enseguida. Al cerrar la ventana, la app
 sigue funcionando en la bandeja del sistema (Windows: abajo a la derecha,
@@ -80,18 +88,21 @@ quizá detrás de la flecha **^**; Mac: la barra de menús), así que los
 recordatorios siguen llegando. Pulsa el icono de la bandeja para **Abrir**,
 **Añadir rápido…**, **Sincronizar**, **Abrir al iniciar sesión** y **Salir**.
 
-Las versiones anteriores pedían el enlace de tu calendario de Blackboard.
-Ya no hace falta; si guardaste uno, solo se usa mientras no tienes la sesión
-iniciada, para que los recordatorios sigan llegando.
+Si el acceso de tu universidad no funciona en la app (por ejemplo, si solo
+admite llaves de acceso), **¿No puedes iniciar sesión? Usa solo el enlace de
+tu calendario**, en la pantalla de acceso, sigue mostrando tus entregas y
+recordatorios con el enlace del calendario de Blackboard. Las novedades, los
+nombres de las asignaturas, las descargas y la sincronización necesitan
+iniciar sesión.
 
 ## Qué hace
 
 - **Inicio de sesión en Blackboard** en una ventana que abre la app. La app
   solo se abre con la sesión iniciada; **Cerrar sesión** está arriba a la
   derecha. Con **Recordar** marcado, tu usuario y contraseña se guardan en el
-  Administrador de credenciales de Windows o en el Llavero de macOS (nunca en
-  el archivo de ajustes) y solo se rellenan en la página de acceso de la
-  UCJC. **Olvidar inicio de sesión**, en la pantalla de acceso, los borra.
+  Administrador de credenciales de Windows o en el Llavero (nunca en el
+  archivo de ajustes) y solo se rellenan en Blackboard y en las páginas de
+  acceso que hayas aceptado. **Olvidar**, en la pantalla de acceso, los borra.
 - **Próximas entregas**, agrupadas en Atrasadas (últimos 7 días), Hoy,
   Mañana, Próximos 7 días y Más adelante. **Hecho** pasa una entrega a la
   sección plegada "Entregas pasadas", donde **Deshacer** la recupera.
@@ -99,41 +110,56 @@ iniciada, para que los recordatorios sigan llegando.
   **+ Añadir** en "Próximas entregas" (o **Añadir rápido…** en el menú de la
   bandeja). Elige una asignatura, o Ninguna para dejarlo en gris; los exámenes
   llevan etiqueta. Funcionan como las entregas de Blackboard (Hecho,
-  recordatorios, calendario) y **✎** los edita o elimina. Solo se guardan en tu
+  recordatorios, calendario) y el lápiz los edita o elimina. Solo se guardan en tu
   ordenador.
 - Selector **Lista / Semana / Mes** en "Próximas entregas": las vistas de mes
   y semana muestran las entregas con el color de su asignatura; pulsa un día
   para ver sus entregas y marcarlas como hechas.
-- **Asignaturas** de Blackboard, cada una con su color, sus profesores y una
-  lista de **Temas**. Solo se muestran las asignaturas de este curso; el resto
-  está en "Ver asignaturas pasadas". El menú **⋯** de cada asignatura la mueve
-  de un grupo a otro si la separación automática se equivoca. Pulsa una
-  asignatura para ver solo sus entregas.
+- **Asignaturas** de Blackboard, cada una con su color y sus profesores.
+  Solo se muestran las asignaturas de este curso; el resto está en "Ver
+  asignaturas pasadas". El menú **⋯** de cada asignatura la mueve de un grupo
+  a otro si la separación automática se equivoca.
+- **Una página para cada asignatura** (púlsala): sus entregas, profesores y
+  **Temas**. Marca los temas según los estudias (la asignatura muestra el
+  porcentaje), pulsa un título para ver su descripción y usa el icono de
+  descarga para guardar los archivos de un tema (o **Descargar todos los
+  archivos** para toda la asignatura) en
+  `<carpeta de descargas>/<asignatura>/<tema>`. **Mostrar en Finder / en el
+  Explorador** (o **Abrir en Archivos** en el iPhone) abre esa carpeta, y el
+  clip añade tus propios archivos (apuntes, ejercicios) a un tema.
 - **Novedades** de los últimos 14 días: anuncios (pulsa para leerlos) y notas
   nuevas o cambiadas, con un aviso para cada una. Marca **Añadido** para ver
   también el contenido nuevo que suben los profesores; pulsa un archivo para
-  guardarlo en `Descargas/Academics/<asignatura>` y abrirlo. Lo nuevo lleva un
-  punto hasta que lo abres o pulsas **Marcar todo como leído**.
-- **Sincronización** al abrir la app y cada 30 minutos, además de
-  **Sincronizar** junto a "Próximas entregas".
-- **Recordatorios**: un aviso el día antes de cada entrega y otro el mismo
-  día, sin repetirse. Las entregas marcadas como hechas no avisan.
+  guardarlo en tu carpeta de descargas (`Descargas/Academics` salvo que la
+  cambies en Ajustes) y abrirlo. Lo nuevo lleva un punto hasta que lo abres o
+  pulsas **Marcar todo como leído**.
+- **Busca en Blackboard** al abrir la app y cada 30 minutos (Ajustes →
+  Sincronización: cada 15, 30 o 60 minutos, solo al abrirla, o solo con
+  **Sincronizar** junto a "Próximas entregas"; en el iPhone, al abrirla).
+- **Recordatorios**: por defecto, un aviso el día antes de cada entrega
+  (a las 18:00, o justo 24 horas antes) y otro el mismo día (a las 7:30), sin
+  repetirse; si quieres, uno antes para los exámenes. Se cambian en Ajustes →
+  Avisos. Las entregas marcadas como hechas no avisan.
+- **Ajustes** (arriba a la derecha): vista por defecto, orden de las
+  tarjetas, carpeta de descargas, recordatorios, sincronización, cuentas y
+  **Acerca de**, con la política de privacidad (también en
+  [PRIVACY.md](PRIVACY.md)).
 - **Bandeja / barra de menús**: al cerrar la ventana la app sigue
   funcionando, así que la sincronización y los recordatorios continúan.
 - Selector **English / Español** arriba a la derecha.
 - **Sincronización entre tus dispositivos**: las marcas de Hecho, tus
-  entregas y exámenes propios, los ajustes de Mostrar/Ocultar asignaturas,
-  los profesores corregidos y lo leído en Novedades son iguales en todos los
-  dispositivos donde inicies sesión (Mac, Windows, iPhone). **Sincronizado**,
-  junto a **Cerrar sesión**, indica que está activa. Consulta
+  entregas y exámenes propios, los nombres, colores y Mostrar/Ocultar de las
+  asignaturas, los profesores corregidos, lo leído en Novedades, la vista con
+  la que se abre "Próximas entregas" y los recordatorios son iguales en todos
+  los dispositivos donde inicies sesión (Mac, Windows, iPhone). Ajustes →
+  Sincronización muestra cuándo se sincronizó por última vez. Consulta
   [Sincronización entre dispositivos](#sincronización-entre-dispositivos).
 
 ## Sincronización entre dispositivos
 
 No hay nada que configurar: basta con iniciar sesión con tu usuario y
-contraseña en cada dispositivo. Los cambios llegan a tus otros dispositivos
-en segundos mientras la app está abierta (comprueba cada 30 segundos y al
-volver a ella).
+contraseña en cada dispositivo. Se sincroniza tras cada cambio, al volver a
+la app y cada 30 segundos mientras está abierta.
 
 Cómo se mantiene privada:
 
@@ -145,20 +171,27 @@ Cómo se mantiene privada:
   (`supabase/schema.sql`). Nunca recibe tu contraseña, tu nombre o tu
   identificador de Blackboard, ni tus entregas; solo un identificador y un
   token codificados, y los datos cifrados.
-- La clave derivada (nunca la contraseña) se guarda en el Llavero /
-  Administrador de credenciales. **Cerrar sesión** la borra.
+- La clave derivada (nunca la contraseña) se guarda en el Llavero en el
+  iPhone y en el Administrador de credenciales en Windows; en el Mac, solo
+  en memoria, y se vuelve a crear con tu inicio de sesión guardado.
+  **Cerrar sesión** la borra.
+- **Ajustes → Sincronización → Borrar los datos sincronizados** borra tu
+  copia del servidor y desactiva la sincronización en ese dispositivo. Tus
+  otros dispositivos vuelven a subir la suya si siguen con la sincronización
+  activa.
 - **Contrapartida:** si esa base de datos se filtrara, alguien podría intentar
   adivinar tu contraseña sin conexión. La clave lenta hace que cada intento
   sea costoso, así que una contraseña fuerte está a salvo; una débil, no.
 
 Si **cambias tu contraseña de Blackboard**, inicia sesión una vez en un
 dispositivo que aún tenga la sincronización activa: pasa tus datos a la
-contraseña nueva. Si pone **Sincronización desactivada**, pasa el ratón por
-encima para ver qué hacer. Si iniciaste sesión escribiendo en la propia
+contraseña nueva. Si iniciaste sesión escribiendo en la propia
 página de Blackboard (no en los campos de usuario y contraseña de la app), la
 sincronización sigue desactivada hasta que los uses.
 
-El idioma y la vista Lista / Semana / Mes se guardan en cada dispositivo.
+No se sincroniza (cada dispositivo tiene lo suyo): el idioma, la web de la
+universidad, cada cuánto buscar en Blackboard, las tarjetas plegadas y los
+archivos de los temas.
 
 ## De dónde salen las entregas
 
@@ -179,7 +212,8 @@ marcas de Hecho se conservan.
 
 Una asignatura cuenta como de este curso cuando su código de Blackboard
 empieza por el año académico actual (p. ej. `2026-27_…`, de septiembre a
-agosto).
+agosto, como en la UCJC) o, si el código no lleva año, cuando tiene alguna
+entrega desde septiembre.
 
 ---
 
@@ -264,8 +298,8 @@ Con un Apple ID gratuito la app deja de abrirse a los 7 días: repite el
 paso 4 (se conservan los ajustes). Es una compilación de depuración porque
 Xcode 16.3 oculta las funciones de arranque en Swift de los plugins en las
 compilaciones de publicación. En el iPhone, las descargas van a Archivos ›
-En mi iPhone › Academics, y los recordatorios llegan a las 18:00 del día
-anterior y a las 7:30 del mismo día, aunque la app esté cerrada.
+En mi iPhone › Academics, y los recordatorios llegan a las horas de Ajustes →
+Avisos, aunque la app esté cerrada.
 
 ## Instaladores y publicaciones
 
@@ -294,9 +328,11 @@ unos 200 minutos por versión.
   `feature/…`, `fix/…` o `docs/…` y se integra mediante una pull request.
 - Los mensajes de commit empiezan por `feat:`, `fix:`, `docs:` o `chore:`.
 - Las versiones siguen `MAJOR.MINOR.PATCH` y se etiquetan como `vX.Y.Z` en
-  `main`. El número de versión está en `package.json`,
-  `src-tauri/Cargo.toml` y `src-tauri/tauri.conf.json`; mantén los tres
-  iguales.
+  `main`. El número de versión está en siete archivos, siempre iguales:
+  `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`,
+  `src-tauri/gen/apple/project.yml` y
+  `src-tauri/gen/apple/academics-app_iOS/Info.plist`.
 - Este README tiene una copia en inglés, [README.md](README.md): actualiza
   los dos a la vez.
 
@@ -312,13 +348,18 @@ index.html
 
 src-tauri/            Parte en Rust
   src/lib.rs          Archivo de ajustes, entregas, ventana de acceso,
-                      inicio de sesión guardado, API REST, bandeja, abrir al iniciar
+                      inicio de sesión guardado, API REST, descargas,
+                      archivos de los temas, bandeja, abrir al iniciar
+  src/sync.rs         Cifrado y llamadas al servidor de sincronización
   Cargo.toml
   tauri.conf.json     Configuración de la app (nombre, ventana, identificador)
   capabilities/       Qué puede hacer la ventana principal
   icons/              Icono de la app en todos los tamaños y el de la barra de menús
+  gen/apple/          El proyecto de iPhone (Xcode)
 
+supabase/schema.sql   La tabla y las funciones del servidor de sincronización
 .github/workflows/    Instaladores de Windows y Mac en GitHub Actions
 PLAN.md               Hoja de ruta y progreso
+PRIVACY.md            Política de privacidad (también en Acerca de, en la app)
 README.md             Este README en inglés
 ```
