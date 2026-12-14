@@ -1918,6 +1918,21 @@ async fn sync_push(data: String, base_version: i64, rekey: bool) -> Result<i64, 
     }
 }
 
+/// Deletes your encrypted copy on the sync server (Settings → Sync). True if
+/// there was one. Errors: NO_KEY (sign in with your password first), WRONG_KEY.
+#[tauri::command]
+async fn sync_delete() -> Result<bool, String> {
+    let keys = sync::load_keys().ok_or("NO_KEY")?;
+    match sync::delete(&keys.current).await {
+        // Set up with the password from before a change: that key opens it.
+        Err(e) if e == "WRONG_KEY" => match &keys.previous {
+            Some(previous) => sync::delete(previous).await,
+            None => Err(e),
+        },
+        other => other,
+    }
+}
+
 // --- Signing in on phones -------------------------------------------------------
 //
 // Phones can't open a second (Blackboard) window, and Android can't read a web
@@ -2721,6 +2736,7 @@ pub fn run() {
             sync_unlock,
             sync_pull,
             sync_push,
+            sync_delete,
             blackboard_download,
             blackboard_open_course,
             blackboard_open_content,

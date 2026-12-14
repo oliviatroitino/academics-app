@@ -195,7 +195,6 @@
               </label>
               <label class="setting" data-account>
                 <span class="setting-label" data-i18n="defaultViewLabel"></span>
-                <span class="hint" data-i18n="defaultViewHint"></span>
                 <select id="default-view-select">
                   <option value="last" data-i18n="defaultViewLast"></option>
                   <option value="list" data-i18n="viewList"></option>
@@ -274,7 +273,6 @@
                    apart and brought back when they sign in again. -->
               <div class="setting" id="other-accounts-setting" hidden>
                 <span class="setting-label" data-i18n="otherAccountsLabel"></span>
-                <span class="hint" data-i18n="otherAccountsHint"></span>
                 <p class="hint login-line">
                   <span id="other-accounts-text"></span>
                   <button id="other-accounts-forget" class="link-button" type="button" data-i18n="otherAccountsForget"></button>
@@ -294,7 +292,6 @@
                   <span class="setting-label" data-i18n="remindDayBefore"></span>
                   <label class="switch"><input id="remind-day-before-on" type="checkbox" /><span class="slider"></span></label>
                 </div>
-                <span class="hint" data-i18n="remindDayBeforeHint"></span>
                 <div class="reminder-choices" role="radiogroup">
                   <label class="reminder-choice" id="remind-at-choice">
                     <input type="radio" name="remind-day-before-mode" id="remind-mode-at" value="at" />
@@ -312,14 +309,12 @@
                   <span class="setting-label" data-i18n="remindSameDay"></span>
                   <label class="switch"><input id="remind-same-day-on" type="checkbox" /><span class="slider"></span></label>
                 </div>
-                <span class="hint" data-i18n="remindSameDayHint"></span>
                 <div class="reminder-when">
                   <input id="remind-same-day-time" class="time-input" type="text" inputmode="numeric" list="half-hours" maxlength="5" placeholder="07:30" autocomplete="off" />
                 </div>
               </div>
               <label class="setting">
                 <span class="setting-label" data-i18n="remindExams"></span>
-                <span class="hint" data-i18n="remindExamsHint"></span>
                 <select id="remind-exam-days">
                   <option value="" data-i18n="remindExamsOff"></option>
                   <option value="2" data-i18n="remindExams2"></option>
@@ -334,7 +329,6 @@
             <section class="card settings-panel" data-panel="sync" role="tabpanel" hidden>
               <label class="setting">
                 <span class="setting-label" data-i18n="checkEveryLabel"></span>
-                <span class="hint" data-i18n="checkEveryHint"></span>
                 <select id="check-every-select">
                   <option value="open" data-i18n="checkOnOpen"></option>
                   <option value="15" data-i18n="check15"></option>
@@ -366,6 +360,7 @@
                 <p id="sync-settings-detail" class="hint"></p>
                 <div class="row">
                   <button id="sync-now-button" type="button" data-i18n="syncDevicesNow"></button>
+                  <button id="sync-delete-button" class="link-button danger-link" type="button" data-i18n="syncDelete"></button>
                 </div>
               </div>
               <p class="hint" data-i18n="syncAboutLink"></p>
@@ -387,10 +382,16 @@
                 <span class="setting-label" data-i18n="syncWhatLabel"></span>
                 <span class="hint" data-i18n="syncWhat"></span>
                 <span class="hint" data-i18n="syncNotWhat"></span>
+                <span class="hint" data-i18n="syncWhen"></span>
               </div>
               <div class="setting">
                 <span class="setting-label" data-i18n="syncPrivacyLabel"></span>
                 <span class="hint" data-i18n="syncPrivacy"></span>
+              </div>
+              <!-- The full privacy policy (same text as PRIVACY.md). -->
+              <div class="setting">
+                <span class="setting-label" data-i18n="privacyPolicyLabel"></span>
+                <div id="privacy-policy" class="privacy-policy"></div>
               </div>
               <div class="setting">
                 <span class="setting-label" data-i18n="aboutCreditsLabel"></span>

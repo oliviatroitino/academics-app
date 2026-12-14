@@ -269,11 +269,12 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
 **Needed (about a day in total):**
 - [ ] Paid Apple Developer Program account (99 USD/year): App Store and
       TestFlight need it. Google Play: one-time 25 USD.
-- [ ] Privacy policy: a page online, linked in the app (About) and in the
-      store listing. What's stored on the device, the Keychain, the
-      encrypted sync server, and how to delete it.
-- [ ] Delete your synced data: a `sync_delete` function on the server and a
-      button in Settings → Sync (the policy must say how deletion works).
+- [x] Privacy policy in the app (About → Privacy policy, EN/ES) and in
+      PRIVACY.md (Dec 2026).
+- [ ] Privacy policy: a real contact (it says "the app's GitHub page",
+      which is private) and a public web copy for the store listing.
+- [x] Delete your synced data: `sync_delete` on the server and Settings →
+      Sync → Delete synced data (server copy + sync off here).
 - [ ] Apple privacy labels and Google Play's Data safety form.
 - [ ] Review demo: reviewers have no university login. A demo mode with
       sample courses and deadlines, or a test account from a university.

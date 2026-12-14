@@ -122,6 +122,29 @@ begin
 end;
 $$;
 
+-- Delete your vault (Settings → Sync → Delete synced data). Returns true if
+-- there was one. Errors: WRONG_KEY.
+create or replace function public.sync_delete(p_id text, p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.sync_vaults;
+begin
+  select * into v from public.sync_vaults where id = p_id for update;
+  if not found then
+    return false;
+  end if;
+  if v.verifier <> public.sync_hash(p_token) then
+    raise exception 'WRONG_KEY';
+  end if;
+  delete from public.sync_vaults where id = p_id;
+  return true;
+end;
+$$;
+
 revoke all on function public.sync_hash(text) from public, anon, authenticated;
 revoke all on function public.sync_get(text, text) from public;
 revoke all on function public.sync_put(text, text, text, bigint) from public;
@@ -129,3 +152,5 @@ revoke all on function public.sync_rekey(text, text, text, text, bigint) from pu
 grant execute on function public.sync_get(text, text) to anon;
 grant execute on function public.sync_put(text, text, text, bigint) to anon;
 grant execute on function public.sync_rekey(text, text, text, text, bigint) to anon;
+revoke all on function public.sync_delete(text, text) from public;
+grant execute on function public.sync_delete(text, text) to anon;

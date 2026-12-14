@@ -253,6 +253,14 @@ pub async fn rekey(old: &VaultKey, new: &VaultKey, data: &str, base_version: i64
     .ok_or_else(|| "sync server: unexpected answer".into())
 }
 
+/// Deletes the vault; true if there was one.
+pub async fn delete(key: &VaultKey) -> Result<bool, String> {
+    rpc("sync_delete", json!({ "p_id": key.vault_id, "p_token": key.token }))
+        .await?
+        .as_bool()
+        .ok_or_else(|| "sync server: unexpected answer".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
