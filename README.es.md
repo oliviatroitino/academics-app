@@ -13,9 +13,7 @@ universidad (probada en la UCJC y en U-tad). Disponible en español e inglés.
 
 ## Instalación
 
-1. **Consigue acceso.** Este repositorio es privado: pide a quien lo administra
-   que te invite y acepta la invitación desde el correo que te envía GitHub.
-2. **Descarga** desde la página de [**Releases**](../../releases) del
+1. **Descarga** desde la página de [**Releases**](../../releases) del
    repositorio, en la versión más reciente (X.Y.Z es el número de versión):
    - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
    - Mac (Apple Silicon o Intel): **`Academics_X.Y.Z_universal.dmg`**
@@ -312,7 +310,7 @@ Los instaladores de Windows y Mac los compila GitHub Actions
 - **Al publicar una versión:** subir una etiqueta como `v0.7.0` los compila y
   los adjunta a un único **borrador** de GitHub Release. Los borradores solo los ven
   quienes pueden editar el repositorio: pulsa **Publish release** en la
-  página de Releases para que tus amigos invitados puedan descargarla.
+  página de Releases para que cualquiera pueda descargarla.
 - **En cualquier momento:** pestaña **Actions** del repositorio → **Build
   installers** → **Run workflow**. Los instaladores aparecen como descargas
   en esa ejecución.
@@ -321,9 +319,9 @@ Windows tiene un `.exe` de instalación (recomendado) y un `.msi`; Mac tiene
 un `.dmg` con una sola app para Apple Silicon e Intel. La app de Mac lleva
 firma ad hoc (`signingIdentity: "-"` en `tauri.conf.json`), sin notarizar.
 
-En este repositorio privado, los minutos de compilación de Mac cuentan diez
-veces y los de Windows dos, de los 2.000 minutos gratis al mes de GitHub:
-unos 200 minutos por versión.
+Los minutos de GitHub Actions son gratis en los repositorios públicos. Una
+versión tarda unos 15 minutos, más si no hay ningún Mac libre (vuelve a
+lanzar un trabajo de Mac cancelado con **Re-run failed jobs**).
 
 ## Versiones y ramas
 

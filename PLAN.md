@@ -303,7 +303,8 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
 
 **Support without the stores (needs no permission):**
 - [ ] GitHub Sponsors on the repo, linked from the GitHub releases page.
-- [ ] Ko-fi page, linked from the releases page and the README.
+- [x] Buy Me a Coffee (buymeacoffee.com/oliviatroitino) as the repo's
+      Sponsor button (`.github/FUNDING.yml`). Replaces the Ko-fi idea.
 
 **Already fine:** logins in the Keychain; no Sign in with Apple needed
 (4.8 exempts existing education accounts); no in-app account deletion
