@@ -7,8 +7,8 @@ courses, news and files in one place, with reminders before things are due.
 
 Deadlines come straight from your Blackboard calendar once you're signed in,
 each with its course, professors and topics. Nothing to set up besides
-signing in. Works with your university's Blackboard (tested at UCJC and
-U-tad). Available in English and Spanish.
+signing in. Works with your university's Blackboard. Available in English
+and Spanish.
 
 ## Install
 
@@ -110,7 +110,9 @@ calendar link. Updates, course names, downloads and sync need signing in.
   to save a topic's files (or **Download all** for the whole course) into
   `<download folder>/<course>/<topic>`. **Show in Finder / Explorer** (or
   **Open in Files** on the iPhone) opens that folder, and the paperclip
-  attaches your own files (notes, exercises) to a topic. Files professors
+  attaches your own files (notes, exercises) to a topic, synced to your
+  other devices. Blackboard files not downloaded on this device yet show
+  faded: tap one to get it. Files professors
   add after your last download show as "2 new" on the topic and a dot on
   the course, with a notification (switch in Settings → Reminders).
 - **Updates** from the last 14 days: announcements (click to read) and new
@@ -167,7 +169,13 @@ signed in by typing in Blackboard's own page (not the app's username and
 password fields), sync stays off until you sign in with them.
 
 Not synced (each device has its own): language, university website, how
-often to check Blackboard, folded cards, and your topic files.
+often to check Blackboard, folded cards, and files downloaded from
+Blackboard (each device lists the ones it doesn't have; tap one to get it).
+
+Files you attach to a topic sync too: each is encrypted on your device with
+its own key (kept only in your encrypted synced data), up to 10 MB per file
+and 100 MB in all. Your other devices list them and download one when you
+tap it; deleting one deletes it everywhere.
 
 ## Where deadlines come from
 
@@ -185,7 +193,7 @@ course's gradebook items. The ids are the same either way, so Done marks
 carry over.
 
 A course counts as current when its Blackboard code starts with this
-academic year (e.g. `2026-27_…`, September to August, as at UCJC), or, when
+academic year (e.g. `2026-27_…`, September to August), or, when
 the code has no year, when it has a deadline since September.
 
 ---

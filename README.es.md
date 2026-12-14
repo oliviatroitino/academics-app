@@ -9,7 +9,7 @@ de cada fecha límite.
 Las entregas salen directamente de tu calendario de Blackboard al iniciar
 sesión, cada una con su asignatura, profesores y temas. No hay nada que
 configurar aparte de iniciar sesión. Funciona con el Blackboard de tu
-universidad (probada en la UCJC y en U-tad). Disponible en español e inglés.
+universidad. Disponible en español e inglés.
 
 ## Instalación
 
@@ -124,7 +124,10 @@ iniciar sesión.
   archivos** para toda la asignatura) en
   `<carpeta de descargas>/<asignatura>/<tema>`. **Mostrar en Finder / en el
   Explorador** (o **Abrir en Archivos** en el iPhone) abre esa carpeta, y el
-  clip añade tus propios archivos (apuntes, ejercicios) a un tema. Los
+  clip añade tus propios archivos (apuntes, ejercicios) a un tema, que se
+  sincronizan con tus otros dispositivos. Los archivos de Blackboard que aún
+  no están en este dispositivo aparecen atenuados: pulsa uno para
+  descargarlo. Los
   archivos que suben los profesores después de tu última descarga aparecen
   como "2 nuevos" en el tema y con un punto en la asignatura, con un aviso
   (se desactiva en Ajustes → Avisos).
@@ -192,7 +195,14 @@ sincronización sigue desactivada hasta que los uses.
 
 No se sincroniza (cada dispositivo tiene lo suyo): el idioma, la web de la
 universidad, cada cuánto buscar en Blackboard, las tarjetas plegadas y los
-archivos de los temas.
+archivos descargados de Blackboard (cada dispositivo muestra los que le
+faltan; pulsa uno para descargarlo).
+
+Los archivos que añades a un tema también se sincronizan: cada uno se cifra
+en tu dispositivo con su propia clave (guardada solo en tus datos
+sincronizados, también cifrados), hasta 10 MB por archivo y 100 MB en total.
+Tus otros dispositivos los muestran y descargan uno cuando lo pulsas; borrar
+uno lo borra en todos.
 
 ## De dónde salen las entregas
 
@@ -213,7 +223,7 @@ marcas de Hecho se conservan.
 
 Una asignatura cuenta como de este curso cuando su código de Blackboard
 empieza por el año académico actual (p. ej. `2026-27_…`, de septiembre a
-agosto, como en la UCJC) o, si el código no lleva año, cuando tiene alguna
+agosto) o, si el código no lleva año, cuando tiene alguna
 entrega desde septiembre.
 
 ---

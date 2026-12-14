@@ -154,3 +154,94 @@ grant execute on function public.sync_put(text, text, text, bigint) to anon;
 grant execute on function public.sync_rekey(text, text, text, text, bigint) to anon;
 revoke all on function public.sync_delete(text, text) from public;
 grant execute on function public.sync_delete(text, text) to anon;
+
+
+-- Files you attach to a topic (the paperclip), at most 10 MB each and
+-- 100 MB per person. Each file
+-- is encrypted on your device with its own random key, which travels only
+-- inside your (encrypted) vault: the server can't read the files either.
+-- Deleting the vault deletes its files.
+create table if not exists public.sync_files (
+  vault_id   text not null references public.sync_vaults (id) on delete cascade,
+  file_id    text not null check (file_id ~ '^[0-9a-f]{32}$'),
+  data       text not null check (length(data) <= 14000000),
+  created_at timestamptz not null default now(),
+  primary key (vault_id, file_id)
+);
+
+alter table public.sync_files enable row level security;
+revoke all on table public.sync_files from anon, authenticated;
+
+-- Checks the token against the vault. Errors: NO_VAULT, WRONG_KEY.
+create or replace function public.sync_check(p_id text, p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.sync_vaults;
+begin
+  select * into v from public.sync_vaults where id = p_id;
+  if not found then
+    raise exception 'NO_VAULT';
+  end if;
+  if v.verifier <> public.sync_hash(p_token) then
+    raise exception 'WRONG_KEY';
+  end if;
+end;
+$$;
+
+-- Save a file. Errors: NO_VAULT, WRONG_KEY, FULL (over 100 MB in all).
+create or replace function public.sync_file_put(p_id text, p_token text, p_file_id text, p_data text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.sync_check(p_id, p_token);
+  if (select coalesce(sum(length(data)), 0) from public.sync_files where vault_id = p_id and file_id <> p_file_id)
+     + length(p_data) > 140000000 then
+    raise exception 'FULL';
+  end if;
+  insert into public.sync_files (vault_id, file_id, data)
+  values (p_id, p_file_id, p_data)
+  on conflict (vault_id, file_id) do update set data = excluded.data, created_at = now();
+end;
+$$;
+
+-- Read a file: its data, or null if it isn't there. Errors: NO_VAULT, WRONG_KEY.
+create or replace function public.sync_file_get(p_id text, p_token text, p_file_id text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.sync_check(p_id, p_token);
+  return (select data from public.sync_files where vault_id = p_id and file_id = p_file_id);
+end;
+$$;
+
+-- Delete a file; true if it was there. Errors: NO_VAULT, WRONG_KEY.
+create or replace function public.sync_file_delete(p_id text, p_token text, p_file_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.sync_check(p_id, p_token);
+  delete from public.sync_files where vault_id = p_id and file_id = p_file_id;
+  return found;
+end;
+$$;
+
+revoke all on function public.sync_check(text, text) from public, anon, authenticated;
+revoke all on function public.sync_file_put(text, text, text, text) from public;
+revoke all on function public.sync_file_get(text, text, text) from public;
+revoke all on function public.sync_file_delete(text, text, text) from public;
+grant execute on function public.sync_file_put(text, text, text, text) to anon;
+grant execute on function public.sync_file_get(text, text, text) to anon;
+grant execute on function public.sync_file_delete(text, text, text) to anon;

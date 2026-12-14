@@ -48,6 +48,47 @@ interface TopicFile {
   name: string;
 }
 
+/** One of your topic files on the sync server (see Settings.topic_files). */
+interface SyncedTopicFile {
+  course_id: string;
+  topic_id: string | null;
+  topic_title: string;
+  /** Its name in the topic's folder. */
+  name: string;
+  size: number;
+  /** Its own encryption key (hex): only ever inside the encrypted vault. */
+  key: string;
+  at: string;
+}
+
+function isSyncedTopicFile(value: unknown): value is SyncedTopicFile {
+  const f = value as SyncedTopicFile;
+  return (
+    typeof f === "object" &&
+    f !== null &&
+    typeof f.course_id === "string" &&
+    (f.topic_id === null || typeof f.topic_id === "string") &&
+    typeof f.topic_title === "string" &&
+    typeof f.name === "string" &&
+    !f.name.includes("/") &&
+    !f.name.includes("\\") &&
+    typeof f.key === "string" &&
+    /^[0-9a-f]{64}$/.test(f.key)
+  );
+}
+
+/** Whether a synced file belongs to this topic. */
+function inTopic(file: SyncedTopicFile, course: Course, topic: Topic): boolean {
+  return file.course_id === course.id && (file.topic_id && topic.id ? file.topic_id === topic.id : file.topic_title === topic.title);
+}
+
+/** The topic a synced file belongs to, if this device has it. */
+function topicOfFile(file: SyncedTopicFile): { course: Course; topic: Topic } | null {
+  const course = config.courses.find((c) => c.id === file.course_id);
+  const topic = course?.topics.find((t2) => inTopic(file, course, t2));
+  return course && topic ? { course, topic } : null;
+}
+
 /** A topic's folders inside its course's download folder: as its last
  *  download found them, else its Blackboard folder and its title. */
 function topicFolderPath(course: Course, topic: Topic): string[] {
@@ -246,6 +287,9 @@ interface Settings {
   signed_out: boolean;
   /** Notify about new files on Blackboard (one per course, per check). Per device. */
   notify_files: boolean;
+  /** Your topic files on the sync server: file id → where it belongs and its
+   *  key, or null once deleted (so deleting reaches every device). Synced. */
+  topic_files: Record<string, SyncedTopicFile | null>;
 }
 
 type Appearance = "system" | "light" | "dark";
@@ -362,6 +406,7 @@ function defaultSettings(): Settings {
     card_order: [...CARD_NAMES],
     signed_out: false,
     notify_files: true,
+    topic_files: {},
   };
 }
 
@@ -963,6 +1008,7 @@ function coursePrefs(): Record<string, unknown> {
     prefs[`course_info:${course.id}`] = course.info;
     prefs[`topic_dates:${course.id}`] = course.topic_dates;
   }
+  for (const [id, file] of Object.entries(config.settings.topic_files)) prefs[`topic_file:${id}`] = file;
   return prefs;
 }
 
@@ -990,10 +1036,147 @@ function applyLocalSyncable(synced: Syncable): void {
     if (dates === null || isTopicDates(dates)) course.topic_dates = dates && { ...dates };
   }
   if (isReminderSettings(synced.prefs.reminders)) config.settings.reminders = synced.prefs.reminders;
+  // Topic files: new ones show up to fetch; deleted ones go from here too.
+  const files = { ...config.settings.topic_files };
+  for (const [name, value] of Object.entries(synced.prefs)) {
+    if (!name.startsWith("topic_file:")) continue;
+    const id = name.slice("topic_file:".length);
+    if (!/^[0-9a-f]{32}$/.test(id)) continue;
+    if (value === null) {
+      const known = files[id];
+      if (known) deletedElsewhere.push(known);
+      files[id] = null;
+    } else if (isSyncedTopicFile(value)) {
+      files[id] = { ...value };
+    }
+  }
+  config.settings.topic_files = files;
   const view = synced.prefs.default_view;
   if (view === "last" || view === "list" || view === "week" || view === "month") {
     config.settings.default_view = view;
   }
+}
+
+// --- Blackboard files not on this device yet ---------------------------------------
+//
+// Each topic also lists its files on Blackboard that aren't downloaded here
+// (faded, with a download icon): tapping one downloads it and opens it.
+// Blackboard is asked once per course each time the app runs.
+
+/** A topic's file on Blackboard: its path inside the topic's folder, and
+ *  the item it comes from (with the item's folders, for downloading it). */
+interface BlackboardTopicFile {
+  path: string;
+  item: NewContent;
+  chain: string[];
+}
+
+/** Topic key (downloadKey) → its Blackboard files, once listed. */
+const topicBlackboardFiles = new Map<string, BlackboardTopicFile[]>();
+/** Courses listed (or being listed) this run. */
+const listedCourses = new Set<string>();
+
+async function listCourseBlackboardFiles(course: Course): Promise<void> {
+  if (listedCourses.has(course.id) || calendarOnly()) return;
+  listedCourses.add(course.id);
+  let contents: NewContent[];
+  try {
+    contents = await invoke<NewContent[]>("blackboard_course_contents", { baseUrl: blackboardBase(), courseId: course.id });
+  } catch {
+    listedCourses.delete(course.id); // e.g. signed out: try again next time
+    return;
+  }
+  const byId = new Map(contents.map((c) => [c.id, c]));
+  for (const topic of course.topics) {
+    const root =
+      (topic.id ? byId.get(topic.id) : undefined) ??
+      contents.find((c) => c.folder && c.title === topic.title) ??
+      contents.find((c) => c.title === topic.title);
+    if (!root) continue;
+    const items = contents.filter((c) => !c.folder && isWithin(c, root.id, byId));
+    const found: BlackboardTopicFile[] = [];
+    // Three at a time, like downloads.
+    const queue = [...items];
+    const worker = async () => {
+      for (let item = queue.shift(); item; item = queue.shift()) {
+        const chain = folderChain(item, byId);
+        try {
+          const paths = await invoke<string[]>("blackboard_item_files", {
+            baseUrl: blackboardBase(),
+            courseId: course.id,
+            contentId: item.id,
+            courseName: displayName(course),
+            subfolders: chain,
+            topicSubfolders: topicFolderPath(course, topic),
+          });
+          for (const path of paths) found.push({ path, item, chain });
+        } catch {
+          // Not a file, or not reachable: nothing to list.
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    found.sort((a, b) => a.path.localeCompare(b.path));
+    topicBlackboardFiles.set(downloadKey(course, topic), found);
+    void topicFileRefreshers.get(downloadKey(course, topic))?.();
+  }
+}
+
+/** Blackboard files being downloaded right now (by path in the topic). */
+const fetchingBlackboardFiles = new Set<string>();
+
+/** Synced topic files being downloaded right now (by file id). */
+const fetchingTopicFiles = new Set<string>();
+
+/** Topic files deleted on another device, to delete here too. */
+const deletedElsewhere: SyncedTopicFile[] = [];
+
+async function removeDeletedTopicFiles(): Promise<void> {
+  for (const file of deletedElsewhere.splice(0)) {
+    const place = topicOfFile(file);
+    if (!place) continue;
+    await invoke("topic_delete_file", {
+      courseName: displayName(place.course),
+      subfolders: topicFolderPath(place.course, place.topic),
+      path: file.name,
+    }).catch(() => undefined);
+    void topicFileRefreshers.get(downloadKey(place.course, place.topic))?.();
+  }
+}
+
+/** Puts files just attached to a topic on the sync server (when sync is on).
+ *  Returns an error line for the ones that couldn't go, or null. */
+async function uploadTopicFiles(course: Course, topic: Topic, names: string[]): Promise<string | null> {
+  if (!deviceSyncReady) return null;
+  const errors: string[] = [];
+  for (const name of names) {
+    try {
+      const sent = await invoke<{ id: string; key: string; size: number }>("topic_upload", {
+        courseName: displayName(course),
+        subfolders: topicFolderPath(course, topic),
+        name,
+      });
+      config.settings.topic_files = {
+        ...config.settings.topic_files,
+        [sent.id]: {
+          course_id: course.id,
+          topic_id: topic.id ?? null,
+          topic_title: topic.title,
+          name,
+          size: sent.size,
+          key: sent.key,
+          at: new Date().toISOString(),
+        },
+      };
+      await saveConfig();
+    } catch (err) {
+      const code = String(err);
+      errors.push(
+        code === "TOO_BIG" ? t().topicFileTooBig(name) : code === "FULL" ? t().topicFileServerFull : t().topicFileNotSynced(name, code),
+      );
+    }
+  }
+  return errors.length > 0 ? errors.join(" ") : null;
 }
 
 /** After signing in: gets the sync key ready, then syncs. */
@@ -1085,6 +1268,7 @@ async function syncDevices(reason: SyncReason): Promise<void> {
         applyingSync = false;
       }
       const received = JSON.stringify(localSyncable()) !== before;
+      await removeDeletedTopicFiles();
       if (received) {
         rebuildEvents();
         renderAll();
@@ -1487,6 +1671,8 @@ syncDeleteButton.addEventListener("click", async () => {
     return;
   }
   config.settings.sync_enabled = false;
+  // Its files went with it (they stay on this device).
+  config.settings.topic_files = {};
   stopDeviceSync(false);
   await saveConfig();
   renderSyncSettings();
@@ -1964,9 +2150,131 @@ async function renderTopicFiles(
   } catch {
     files = [];
   }
-  count.textContent = files.length > 0 ? t().topicFileCount(files.length) : "";
-  onCount(files.length);
+  // Synced files: which local ones are on the server, and which aren't here yet.
+  const synced = Object.entries(config.settings.topic_files).filter(
+    (e): e is [string, SyncedTopicFile] => e[1] !== null && inTopic(e[1], course, topic),
+  );
+  const syncedId = (path: string) => synced.find(([, f]) => f.name === path)?.[0] ?? null;
+  const missing = synced.filter(([, f]) => !files.some((file) => file.path === f.name));
+  const onBlackboard = (topicBlackboardFiles.get(downloadKey(course, topic)) ?? []).filter(
+    (f) => !files.some((file) => file.path === f.path),
+  );
+  const total = files.length + missing.length + onBlackboard.length;
+  count.textContent = total > 0 ? t().topicFileCount(total) : "";
+  onCount(total);
   list.replaceChildren();
+  const rerender = () => renderTopicFiles(course, topic, list, count, onCount);
+  /** Deletes a synced file everywhere: the server, the list, every device. */
+  const unsync = async (id: string) => {
+    config.settings.topic_files = { ...config.settings.topic_files, [id]: null };
+    await saveConfig();
+    await invoke("topic_unsync", { id }).catch(() => undefined);
+  };
+  for (const file of onBlackboard) {
+    const fetchKey = `${downloadKey(course, topic)}|${file.path}`;
+    const li = document.createElement("li");
+    li.className = "topic-file not-here";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "topic-file-open";
+    open.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 17 12 21 16 17"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"/></svg>';
+    const name = document.createElement("span");
+    name.textContent = file.path;
+    open.appendChild(name);
+    open.title = file.path;
+    const status = document.createElement("div");
+    status.className = "hint topic-file-status";
+    status.textContent = t().downloading;
+    status.hidden = !fetchingBlackboardFiles.has(fetchKey);
+    open.disabled = fetchingBlackboardFiles.has(fetchKey);
+    const error = document.createElement("div");
+    error.className = "hint topic-file-error";
+    error.hidden = true;
+    open.addEventListener("click", async () => {
+      if (fetchingBlackboardFiles.has(fetchKey)) return;
+      fetchingBlackboardFiles.add(fetchKey);
+      open.disabled = true;
+      error.hidden = true;
+      status.hidden = false;
+      try {
+        await invoke<string[]>("blackboard_download", {
+          baseUrl: blackboardBase(),
+          courseId: course.id,
+          courseName: displayName(course),
+          subfolders: file.chain,
+          contentId: file.item.id,
+          bulk: true,
+        });
+        fetchingBlackboardFiles.delete(fetchKey);
+        await invoke("topic_open_file", { ...where, path: file.path });
+        await rerender();
+      } catch (err) {
+        fetchingBlackboardFiles.delete(fetchKey);
+        const code = String(err);
+        open.disabled = false;
+        status.hidden = true;
+        error.textContent = code === "NOT_SIGNED_IN" ? t().sessionEnded : code === "FOLDER_MISSING" ? t().downloadFolderMissing : code;
+        error.hidden = false;
+      }
+    });
+    li.append(open, status, error);
+    list.appendChild(li);
+  }
+  for (const [id, file] of missing) {
+    const li = document.createElement("li");
+    li.className = "topic-file not-here";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "topic-file-open";
+    open.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 17 12 21 16 17"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"/></svg>';
+    const name = document.createElement("span");
+    name.textContent = file.name;
+    open.appendChild(name);
+    open.title = file.name;
+    const error = document.createElement("div");
+    error.className = "hint topic-file-error";
+    error.hidden = true;
+    const status = document.createElement("div");
+    status.className = "hint topic-file-status";
+    status.textContent = t().downloading;
+    status.hidden = !fetchingTopicFiles.has(id);
+    open.disabled = fetchingTopicFiles.has(id);
+    open.addEventListener("click", async () => {
+      // Once: more taps while it downloads do nothing.
+      if (fetchingTopicFiles.has(id)) return;
+      fetchingTopicFiles.add(id);
+      open.disabled = true;
+      error.hidden = true;
+      status.hidden = false;
+      try {
+        await invoke("topic_fetch", { ...where, name: file.name, id, key: file.key });
+        await invoke("topic_open_file", { ...where, path: file.name });
+        fetchingTopicFiles.delete(id);
+        await rerender();
+      } catch (err) {
+        fetchingTopicFiles.delete(id);
+        const code = String(err);
+        open.disabled = false;
+        status.hidden = true;
+        error.textContent = code === "NO_KEY" ? t().topicFileSyncOff : code === "NOT_FOUND" ? t().topicFileGone : code;
+        error.hidden = false;
+      }
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "topic-file-delete";
+    remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    remove.title = t().topicFileDelete;
+    remove.setAttribute("aria-label", t().topicFileDeleteNamed(file.name));
+    remove.addEventListener("click", async () => {
+      const yes = await ask(t().topicFileDeleteEverywhereAsk(file.name), { title: t().topicFileDelete, kind: "warning" });
+      if (!yes) return;
+      await unsync(id);
+      await rerender();
+    });
+    li.append(open, remove, status, error);
+    list.appendChild(li);
+  }
   for (const file of files) {
     const li = document.createElement("li");
     li.className = "topic-file";
@@ -2001,7 +2309,9 @@ async function renderTopicFiles(
     remove.title = t().topicFileDelete;
     remove.setAttribute("aria-label", t().topicFileDeleteNamed(file.name));
     remove.addEventListener("click", async () => {
-      const yes = await ask(t().topicFileDeleteAsk(file.name), { title: t().topicFileDelete, kind: "warning" });
+      const id = syncedId(file.path);
+      const question = id ? t().topicFileDeleteEverywhereAsk(file.name) : t().topicFileDeleteAsk(file.name);
+      const yes = await ask(question, { title: t().topicFileDelete, kind: "warning" });
       if (!yes) return;
       error.hidden = true;
       try {
@@ -2010,7 +2320,8 @@ async function renderTopicFiles(
         showError(err);
         return;
       }
-      await renderTopicFiles(course, topic, list, count, onCount);
+      if (id) await unsync(id);
+      await rerender();
     });
     li.append(open, remove, error);
     list.appendChild(li);
@@ -4001,7 +4312,6 @@ function renderTopicList(course: Course): HTMLOListElement {
       const filesList = document.createElement("ul");
       filesList.className = "topic-files";
       extra.appendChild(filesList);
-      main.appendChild(extra);
       const count = document.createElement("span");
       count.className = "topic-file-count";
       head.appendChild(count);
@@ -4061,7 +4371,7 @@ function renderTopicList(course: Course): HTMLOListElement {
         const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
         if (paths.length === 0) return;
         try {
-          await invoke<number>("topic_attach", {
+          const names = await invoke<string[]>("topic_attach", {
             courseName: displayName(course),
             subfolders: topicFolderPath(course, topic),
             paths,
@@ -4069,6 +4379,8 @@ function renderTopicList(course: Course): HTMLOListElement {
           openTopics.add(key);
           extra.hidden = false;
           await refreshFiles();
+          const problem = await uploadTopicFiles(course, topic, names);
+          if (problem) filesList.appendChild(errorLine(problem));
         } catch (err) {
           filesList.replaceChildren(errorLine(String(err)));
           openTopics.add(key);
@@ -4079,9 +4391,11 @@ function renderTopicList(course: Course): HTMLOListElement {
       actions.className = "topic-actions";
       actions.append(dateWrap, attach, download);
       row.append(main, actions);
-      item.appendChild(row);
+      // Below the row, so the description and long file names use its whole width.
+      item.append(row, extra);
       list.appendChild(item);
     }
+    void listCourseBlackboardFiles(course);
     return list;
   }
 }

@@ -934,12 +934,12 @@ fn topic_files(app: AppHandle, course_name: String, subfolders: Vec<String>) -> 
 }
 
 /// Copies files you picked into a topic's folder ("name (2).pdf" if the
-/// name is taken). Returns how many it copied.
+/// name is taken). Returns the names they got.
 #[tauri::command]
-fn topic_attach(app: AppHandle, course_name: String, subfolders: Vec<String>, paths: Vec<String>) -> Result<u32, String> {
+fn topic_attach(app: AppHandle, course_name: String, subfolders: Vec<String>, paths: Vec<String>) -> Result<Vec<String>, String> {
     let dir = topic_dir(&app, &course_name, &subfolders)?;
     fs::create_dir_all(&dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
-    let mut copied = 0;
+    let mut copied = Vec::new();
     for path in paths {
         // Phones give file:// addresses; computers plain paths.
         let source = match Url::parse(&path) {
@@ -960,9 +960,89 @@ fn topic_attach(app: AppHandle, course_name: String, subfolders: Vec<String>, pa
             n += 1;
         }
         fs::copy(&source, &target).map_err(|e| format!("couldn't attach {name}: {e}"))?;
-        copied += 1;
+        copied.push(target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name));
     }
     Ok(copied)
+}
+
+// --- Topic files between devices (see sync.rs) ----------------------------------
+
+/// The most a synced topic file can be: bigger ones stay on their device.
+const TOPIC_SYNC_MAX_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Runs a sync server call with the current key, or the one from before a
+/// password change if the vault still uses that.
+async fn with_vault_key<T, F, Fut>(call: F) -> Result<T, String>
+where
+    F: Fn(sync::VaultKey) -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+{
+    let keys = sync::load_keys().ok_or("NO_KEY")?;
+    match call(keys.current.clone()).await {
+        Err(e) if e == "WRONG_KEY" => match keys.previous {
+            Some(previous) => call(previous).await,
+            None => Err(e),
+        },
+        other => other,
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncedFile {
+    pub id: String,
+    pub key: String,
+    pub size: u64,
+}
+
+/// Encrypts one of a topic's files and puts it on the sync server.
+/// Errors: TOO_BIG (over 10 MB), NO_KEY, NO_VAULT, FULL, WRONG_KEY.
+#[tauri::command]
+async fn topic_upload(app: AppHandle, course_name: String, subfolders: Vec<String>, name: String) -> Result<SyncedFile, String> {
+    let file = topic_file_path(&app, &course_name, &subfolders, &name)?;
+    let size = fs::metadata(&file).map_err(|e| format!("couldn't read {name}: {e}"))?.len();
+    if size > TOPIC_SYNC_MAX_BYTES {
+        return Err("TOO_BIG".into());
+    }
+    let bytes = fs::read(&file).map_err(|e| format!("couldn't read {name}: {e}"))?;
+    let (id, key) = sync::new_file_key();
+    let data = sync::seal_file(&id, &key, &bytes)?;
+    with_vault_key(|vault| {
+        let (id, data) = (id.clone(), data.clone());
+        async move { sync::file_put(&vault, &id, &data).await }
+    })
+    .await?;
+    Ok(SyncedFile { id, key, size })
+}
+
+/// Gets a synced file from the server into the topic's folder (if it isn't
+/// there yet). Errors: NOT_FOUND (no longer on the server), NO_KEY…
+#[tauri::command]
+async fn topic_fetch(app: AppHandle, course_name: String, subfolders: Vec<String>, name: String, id: String, key: String) -> Result<(), String> {
+    let file = topic_file_path(&app, &course_name, &subfolders, &name)?;
+    if file.is_file() {
+        return Ok(());
+    }
+    let data = with_vault_key(|vault| {
+        let id = id.clone();
+        async move { sync::file_get(&vault, &id).await }
+    })
+    .await?
+    .ok_or("NOT_FOUND")?;
+    let bytes = sync::open_file(&id, &key, &data)?;
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
+    }
+    fs::write(&file, bytes).map_err(|e| format!("couldn't save {name}: {e}"))
+}
+
+/// Deletes a synced file from the server.
+#[tauri::command]
+async fn topic_unsync(id: String) -> Result<bool, String> {
+    with_vault_key(|vault| {
+        let id = id.clone();
+        async move { sync::file_delete(&vault, &id).await }
+    })
+    .await
 }
 
 /// Opens one of a topic's files (phones: in the Files app).
@@ -1062,19 +1142,34 @@ async fn blackboard_download(
     bulk: Option<bool>,
 ) -> Result<Vec<String>, String> {
     let bulk = bulk.unwrap_or(false);
-    use tauri_plugin_opener::OpenerExt;
     if !valid_id(&course_id) || !valid_id(&content_id) {
         return Err("unexpected id".into());
     }
     let base = parse_base_url(&base_url)?;
     let cookie = cookie_header(&app, &base)?;
     let client = reqwest::Client::new();
-    let item = format!("/learn/api/public/v1/courses/{course_id}/contents/{content_id}");
+    let files = item_files(&client, &base, &cookie, &course_id, &content_id).await?;
+    let folder = item_folder(&app, &course_name, &subfolders)?;
+    if !files.is_empty() {
+        fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
+    }
+    download_files(&app, &client, &cookie, &folder, files, bulk).await
+}
 
+/// What an item has to download: its attachments, or else the files embedded
+/// in its text (Ultra pages keep files added in their editor as links in the body).
+async fn item_files(
+    client: &reqwest::Client,
+    base: &Url,
+    cookie: &str,
+    course_id: &str,
+    content_id: &str,
+) -> Result<Vec<(String, Url)>, String> {
+    let item = format!("/learn/api/public/v1/courses/{course_id}/contents/{content_id}");
     let attachments = match get_all_pages(
-        &client,
-        &base,
-        &cookie,
+        client,
+        base,
+        cookie,
         &format!("{item}/attachments?fields=id,fileName"),
     )
     .await
@@ -1084,8 +1179,6 @@ async fn blackboard_download(
         Err(_) => Vec::new(), // not a file item
     };
 
-    // What to fetch: the item's attachments, or else the files embedded in its
-    // text (Ultra pages keep files added in their editor as links in the body).
     let mut files: Vec<(String, Url)> = Vec::new();
     for attachment in &attachments {
         let Some(id) = attachment["id"].as_str().filter(|id| valid_id(id)) else {
@@ -1098,27 +1191,75 @@ async fn blackboard_download(
         files.push((name, url));
     }
     if files.is_empty() {
-        match get_json(&client, &base, &cookie, &format!("{item}?fields=body")).await {
-            Ok(json) => files = embedded_files(json["body"].as_str().unwrap_or_default(), &base),
+        match get_json(client, base, cookie, &format!("{item}?fields=body")).await {
+            Ok(json) => files = embedded_files(json["body"].as_str().unwrap_or_default(), base),
             Err(e) if e == NOT_SIGNED_IN => return Err(e),
             Err(_) => {}
         }
     }
+    Ok(files)
+}
 
-    let folder = course_folder(&app, &course_name)?;
-    // Mirrors the course's folders (at most 6 deep; names made safe, so none
-    // can climb out with "..").
-    let mut folder = folder;
+/// Where an item's files go: the course's folder, then its Blackboard folders
+/// (at most 6 deep; names made safe, so none can climb out with "..").
+fn item_folder(app: &AppHandle, course_name: &str, subfolders: &[String]) -> Result<std::path::PathBuf, String> {
+    let mut folder = course_folder(app, course_name)?;
     for name in subfolders.iter().take(6) {
         let name = safe_file_name(name);
         if !name.is_empty() && name != "file" {
             folder = folder.join(name);
         }
     }
-    if !files.is_empty() {
-        fs::create_dir_all(&folder).map_err(|e| format!("couldn't create {}: {e}", folder.display()))?;
-    }
+    Ok(folder)
+}
 
+/// A topic's files on Blackboard, without downloading them: their paths
+/// inside the topic's folder (as `topic_files` gives them), one item at a time.
+#[tauri::command]
+async fn blackboard_item_files(
+    app: AppHandle,
+    base_url: String,
+    course_id: String,
+    content_id: String,
+    course_name: String,
+    // The item's Blackboard folders (as for blackboard_download).
+    subfolders: Vec<String>,
+    // The topic's folders (as for topic_files).
+    topic_subfolders: Vec<String>,
+) -> Result<Vec<String>, String> {
+    if !valid_id(&course_id) || !valid_id(&content_id) {
+        return Err("unexpected id".into());
+    }
+    let base = parse_base_url(&base_url)?;
+    let cookie = cookie_header(&app, &base)?;
+    let files = item_files(&reqwest::Client::new(), &base, &cookie, &course_id, &content_id).await?;
+    let folder = item_folder(&app, &course_name, &subfolders)?;
+    let topic = topic_dir(&app, &course_name, &topic_subfolders)?;
+    let Ok(inside) = folder.strip_prefix(&topic) else { return Ok(Vec::new()) };
+    Ok(files
+        .into_iter()
+        .map(|(name, _)| {
+            inside
+                .join(name)
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect())
+}
+
+/// Downloads an item's files into `folder`; then opens them, unless `bulk`
+/// (which also skips files already there).
+async fn download_files(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    cookie: &str,
+    folder: &std::path::Path,
+    files: Vec<(String, Url)>,
+    bulk: bool,
+) -> Result<Vec<String>, String> {
+    use tauri_plugin_opener::OpenerExt;
     let mut saved = Vec::new();
     for (name, url) in files {
         let path = folder.join(&name);
@@ -1128,7 +1269,7 @@ async fn blackboard_download(
         // reqwest drops the Cookie header if Blackboard redirects to another site.
         let response = client
             .get(url)
-            .header(reqwest::header::COOKIE, &cookie)
+            .header(reqwest::header::COOKIE, cookie)
             .send()
             .await
             .map_err(|e| format!("download failed: {e}"))?;
@@ -1162,7 +1303,7 @@ async fn blackboard_download(
     #[cfg(mobile)]
     if let Some(first) = saved.first() {
         // The Files app's own link opens the file (one) or its folder (several).
-        let shown = if saved.len() == 1 { first.as_path() } else { folder.as_path() };
+        let shown = if saved.len() == 1 { first.as_path() } else { folder };
         let link = Url::from_file_path(shown)
             .map_err(|_| "saved, but couldn't show it".to_string())?
             .as_str()
@@ -2764,6 +2905,10 @@ pub fn run() {
             topic_attach,
             topic_open_file,
             topic_delete_file,
+            topic_upload,
+            blackboard_item_files,
+            topic_fetch,
+            topic_unsync,
             blackboard_sign_in_pages,
             set_tray_labels
         ])
