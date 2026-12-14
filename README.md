@@ -12,9 +12,7 @@ U-tad). Available in English and Spanish.
 
 ## Install
 
-1. **Get access.** This repository is private: ask its owner to invite you,
-   then accept the invitation from the email GitHub sends you.
-2. **Download** from the repository's [**Releases**](../../releases) page,
+1. **Download** from the repository's [**Releases**](../../releases) page,
    under the newest version (X.Y.Z is the version number):
    - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
    - Mac (Apple Silicon or Intel): **`Academics_X.Y.Z_universal.dmg`**
@@ -278,7 +276,7 @@ Windows and Mac installers are built by GitHub Actions
 - **On a release:** pushing a tag like `v0.7.0` builds them and attaches
   them to one **draft** GitHub Release. Drafts are only visible to people who
   can edit the repository: press **Publish release** on the Releases page so
-  invited friends can download it.
+  everyone can download it.
 - **Any time:** the repo's **Actions** tab → **Build installers** → **Run
   workflow**. The installers appear as downloads under that run.
 
@@ -286,9 +284,9 @@ Windows gets a setup `.exe` (recommended) and an `.msi`; Mac gets a `.dmg`
 with one app for Apple Silicon and Intel. The Mac app is ad-hoc signed
 (`signingIdentity: "-"` in `tauri.conf.json`), not notarised.
 
-On this private repository, Mac build minutes count ten times and Windows
-twice against GitHub's 2,000 free minutes a month: about 200 minutes per
-release.
+GitHub Actions minutes are free on public repositories. A release takes
+about 15 minutes, longer when no Mac runner is free (re-run a cancelled Mac
+job with **Re-run failed jobs**).
 
 ## Versions and branches
 
