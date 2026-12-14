@@ -244,6 +244,8 @@ interface Settings {
   card_order: CardName[];
   /** You signed out here: no signing in by itself until you sign in again. */
   signed_out: boolean;
+  /** Notify about new files on Blackboard (one per course, per check). Per device. */
+  notify_files: boolean;
 }
 
 type Appearance = "system" | "light" | "dark";
@@ -359,6 +361,7 @@ function defaultSettings(): Settings {
     reminders: defaultReminders(),
     card_order: [...CARD_NAMES],
     signed_out: false,
+    notify_files: true,
   };
 }
 
@@ -441,6 +444,12 @@ interface UpdatesState {
   content_seen: Record<string, string>;
   /** Courses whose content was recorded at least once. */
   content_courses: string[];
+  /** When a course ("<course id>") or a topic ("<course id>|<topic title>")
+   *  was last downloaded in full on this device: what's added after is new.
+   *  Single items downloaded (from Updates): "<course id>#<content id>". */
+  downloaded: Record<string, string>;
+  /** Content added before this (when new-file marks started) never counts as new. */
+  files_since: string | null;
 }
 
 function emptyUpdatesState(): UpdatesState {
@@ -455,6 +464,8 @@ function emptyUpdatesState(): UpdatesState {
     show_added: false,
     content_seen: {},
     content_courses: [],
+    downloaded: {},
+    files_since: null,
   };
 }
 
@@ -1189,6 +1200,7 @@ function fillSettings(): void {
   closeChangeLogin();
   renderSettingsCourses();
   fillReminderSettings();
+  notifyFilesInput.checked = config.settings.notify_files;
   renderSyncSettings();
   void renderAbout();
   if (devUnlocked()) void renderDev();
@@ -1329,6 +1341,35 @@ document.querySelector("#dev-clear-notified")!.addEventListener("click", async (
   await updateReminders();
   devStatus.textContent = t().devClearedNotified;
   void renderDev();
+});
+
+// Test for new-file marks: the newest item of one topic counts as just added
+// (mark, course dot and notification), until that topic is downloaded.
+document.querySelector("#dev-fake-new-file")!.addEventListener("click", async () => {
+  const now = new Date().toISOString();
+  for (const course of config.courses.filter(isShown)) {
+    const contents = fetchedUpdates.find((c) => c.course_id === course.id)?.contents;
+    if (!contents) continue;
+    const byId = new Map(contents.map((c) => [c.id, c]));
+    for (const topic of course.topics) {
+      const root =
+        (topic.id ? byId.get(topic.id) : undefined) ?? contents.find((c) => c.title === topic.title);
+      if (!root) continue;
+      const item = contents
+        .filter((c) => !c.folder && c.title !== "ultraDocumentBody" && isWithin(c, root.id, byId))
+        .sort((a, b) => (b.created ?? "").localeCompare(a.created ?? ""))[0];
+      if (!item) continue;
+      const state = config.updates;
+      if (!state.files_since || state.files_since >= now) state.files_since = new Date(Date.now() - 1000).toISOString();
+      state.content_seen = { ...state.content_seen, [`${course.id}|${item.id}`]: now };
+      await saveConfig();
+      renderAll();
+      if (config.settings.notify_files) await notifyNewFiles([{ course_id: course.id, items: [item] }]);
+      devStatus.textContent = t().devFakedNewFile(displayName(course), topic.title);
+      return;
+    }
+  }
+  devStatus.textContent = t().devNoTopicFiles;
 });
 
 document.querySelector("#dev-reset-updates")!.addEventListener("click", async () => {
@@ -1694,6 +1735,36 @@ function downloadKey(course: Course, topic?: Topic): string {
   return topic ? `${course.id}|${topic.title}` : course.id;
 }
 
+/** A topic's Blackboard items (not folders) added since you last downloaded
+ *  it (or its whole course), from the latest Updates check. */
+function newTopicItems(course: Course, topic: Topic): NewContent[] {
+  const contents = fetchedUpdates.find((c) => c.course_id === course.id)?.contents;
+  if (!contents) return [];
+  const byId = new Map(contents.map((c) => [c.id, c]));
+  const root =
+    (topic.id ? byId.get(topic.id) : undefined) ??
+    contents.find((c) => c.folder && c.title === topic.title) ??
+    contents.find((c) => c.title === topic.title);
+  if (!root) return [];
+  const state = config.updates;
+  const since = [state.files_since, state.downloaded[course.id], state.downloaded[downloadKey(course, topic)]]
+    .filter((x): x is string => Boolean(x))
+    .sort()
+    .pop();
+  if (!since) return [];
+  return contents.filter((c) => {
+    if (c.folder || c.title === "ultraDocumentBody" || !isWithin(c, root.id, byId)) return false;
+    const seen = state.content_seen[`${course.id}|${c.id}`];
+    const fetched = state.downloaded[`${course.id}#${c.id}`];
+    return Boolean(seen && seen > since && !(fetched && fetched >= seen));
+  });
+}
+
+/** Whether any of a course's topics has new files (a dot in Courses). */
+function courseHasNewFiles(course: Course): boolean {
+  return course.topics.some((topic) => newTopicItems(course, topic).length > 0);
+}
+
 /** Whether `item` is `root` or inside it. */
 function isWithin(item: NewContent, rootId: string, byId: Map<string, NewContent>): boolean {
   let current: NewContent | undefined = item;
@@ -1774,6 +1845,12 @@ async function downloadEverything(course: Course, topic?: Topic): Promise<void> 
   }
   state.running = false;
   state.stopping = false;
+  // Everything there is now on this device: nothing counts as new any more.
+  if (state.error === null && state.done === state.total) {
+    config.updates.downloaded = { ...config.updates.downloaded, [key]: new Date().toISOString() };
+    await saveConfig();
+    renderAll();
+  }
   show();
   if (topic) void topicFileRefreshers.get(key)?.();
   else for (const t2 of course.topics) void topicFileRefreshers.get(downloadKey(course, t2))?.();
@@ -3823,6 +3900,13 @@ function renderCourseEntry(course: Course, past: boolean): HTMLDivElement {
     percent.title = t().topicProgressTitle;
     name.append(" ", percent);
   }
+  if (courseHasNewFiles(course)) {
+    const dot = document.createElement("span");
+    dot.className = "new-dot";
+    dot.title = t().newFilesOnBlackboard;
+    dot.setAttribute("aria-label", t().newFilesOnBlackboard);
+    name.append(" ", dot);
+  }
   header.append(name, headerRight);
   entry.appendChild(header);
 
@@ -3957,6 +4041,14 @@ function renderTopicList(course: Course): HTMLOListElement {
       // Its files: a download icon beside the date (into the course's folder).
       const { button: download, status } = downloadControls(course, topic);
       main.appendChild(status);
+      const fresh = newTopicItems(course, topic).length;
+      if (fresh > 0) {
+        const mark = document.createElement("span");
+        mark.className = "topic-new";
+        mark.textContent = t().topicNew(fresh);
+        head.appendChild(mark);
+        download.classList.add("has-new");
+      }
       // Attach your own files (class notes…) into the topic's folder.
       const attach = document.createElement("button");
       attach.type = "button";
@@ -4374,6 +4466,25 @@ async function notifyUpdates(announcements: Announcement[], grades: GradeChange[
   }
 }
 
+const notifyFilesInput = document.querySelector<HTMLInputElement>("#notify-files-on")!;
+notifyFilesInput.addEventListener("change", async () => {
+  config.settings.notify_files = notifyFilesInput.checked;
+  await saveConfig();
+});
+
+/** One notification per course with new files on Blackboard: their names. */
+async function notifyNewFiles(courses: { course_id: string; items: NewContent[] }[]): Promise<void> {
+  if (courses.length === 0 || !(await ensureNotificationPermission())) return;
+  for (const { course_id, items } of courses) {
+    const course = config.courses.find((c) => c.id === course_id);
+    if (!course || !isShown(course)) continue;
+    sendNotification({
+      title: t().notifyNewFiles(displayName(course), items.length),
+      body: items.map((i) => i.title).join("\n"),
+    });
+  }
+}
+
 /** Fetches updates for the current courses. Quietly does nothing when signed out. */
 async function syncUpdates(): Promise<void> {
   const courses = config.courses.filter(isShown);
@@ -4397,12 +4508,27 @@ async function syncUpdates(): Promise<void> {
     }
     const grades = recordGrades(fetched, now);
     recordContents(fetched, now);
+    if (state.files_since === null) state.files_since = now;
+    // Items noticed for the first time in this check (not a course's first read).
+    const newFiles = fetched
+      .map((course) => ({
+        course_id: course.course_id,
+        items: (course.contents ?? []).filter(
+          (c) =>
+            !c.folder &&
+            c.title !== "ultraDocumentBody" &&
+            state.content_seen[`${course.course_id}|${c.id}`] === now,
+        ),
+      }))
+      .filter((course) => course.items.length > 0);
     const announcements = announcementsToNotify(fetched);
     const ids = new Set(feedItems(false).map((item) => item.id));
     state.read_ids = state.read_ids.filter((id) => ids.has(id));
     await saveConfig();
     renderUpdates();
+    renderAll();
     await notifyUpdates(announcements, grades);
+    if (config.settings.notify_files) await notifyNewFiles(newFiles);
   } catch (err) {
     if (String(err) !== "NOT_SIGNED_IN") {
       updatesError = String(err);
@@ -4608,6 +4734,15 @@ async function download(item: FeedItem): Promise<void> {
           contentId,
         })),
       );
+    }
+    if (saved.length > 0) {
+      // Downloaded: it's no longer new on its topic.
+      const at = new Date().toISOString();
+      const done: Record<string, string> = {};
+      for (const id of [item.contentId, ...item.fileIds]) done[`${course.id}#${id}`] = at;
+      config.updates.downloaded = { ...config.updates.downloaded, ...done };
+      await saveConfig();
+      renderAll();
     }
     if (saved.length === 0) {
       await invoke("blackboard_open_content", {

@@ -516,6 +516,41 @@ html.phone .topic-file-delete {
   align-self: center;
 }
 
+/* New files on Blackboard: "2 new" by a topic, a dot on its download icon
+   and on its course in Courses. */
+.topic-new {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  margin-left: 0.35rem;
+  align-self: center;
+}
+
+.topic-download.has-new {
+  position: relative;
+}
+
+.topic-download.has-new::after,
+.new-dot {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.topic-download.has-new::after {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+}
+
+.new-dot {
+  vertical-align: middle;
+}
+
 .topic-name.has-description {
   cursor: pointer;
 }
