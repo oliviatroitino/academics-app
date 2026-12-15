@@ -7,6 +7,7 @@
 // TypeScript, so the Rust side stays easy to read while you're still getting
 // comfortable with the language.
 
+mod secrets;
 mod sync;
 
 use serde::{Deserialize, Serialize};
@@ -1868,90 +1869,43 @@ fn fill_or_probe(window: &tauri::Webview, url: &Url, blackboard_host: &str) {
     }
 }
 
-#[cfg(not(target_os = "android"))]
-const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.blackboard";
-#[cfg(not(target_os = "android"))]
-const KEYCHAIN_ACCOUNT: &str = "login";
-
-#[cfg(not(target_os = "android"))]
-fn keychain_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)
-        .map_err(|e| format!("couldn't open the Keychain: {e}"))
-}
+/// The login in use, in the device's secret store (see secrets.rs).
+const LOGIN_SECRET: &str = "login";
 
 fn load_saved_login() -> Option<SavedLogin> {
-    #[cfg(not(target_os = "android"))]
-    {
-        let json = keychain_entry().ok()?.get_password().ok()?;
-        serde_json::from_str(&json).ok()
-    }
-    #[cfg(target_os = "android")]
-    None
+    serde_json::from_str(&secrets::get(LOGIN_SECRET)?).ok()
 }
 
-/// One saved account's own Keychain entry (the one in use is also in "login").
-#[cfg(not(target_os = "android"))]
-fn account_entry(site: &str, username: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &format!("login:{site}|{username}"))
-        .map_err(|e| format!("couldn't open the Keychain: {e}"))
+/// One saved account's own secret (the one in use is also in "login").
+fn account_secret(site: &str, username: &str) -> String {
+    format!("login:{site}|{username}")
 }
 
 /// Keeps the login in use as `site`'s saved account too (for logins saved
 /// before there were several).
 #[tauri::command]
 fn keep_saved_account(site: String) -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
-    {
-        let Some(login) = load_saved_login() else { return Ok(()) };
-        let entry = account_entry(&site, &login.username)?;
-        if entry.get_password().is_ok() {
-            return Ok(());
-        }
-        let json = serde_json::to_string(&login).map_err(|e| e.to_string())?;
-        entry.set_password(&json).map_err(|e| format!("couldn't save to the Keychain: {e}"))
+    let Some(login) = load_saved_login() else { return Ok(()) };
+    let name = account_secret(&site, &login.username);
+    if secrets::get(&name).is_some() {
+        return Ok(());
     }
-    #[cfg(target_os = "android")]
-    {
-        let _ = site;
-        Ok(())
-    }
+    let json = serde_json::to_string(&login).map_err(|e| e.to_string())?;
+    secrets::set(&name, &json)
 }
 
 /// Makes a saved account the login in use.
 #[tauri::command]
 fn use_saved_account(site: String, username: String) -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
-    {
-        let json = account_entry(&site, &username)?
-            .get_password()
-            .map_err(|_| "NO_SAVED_ACCOUNT".to_string())?;
-        keychain_entry()?
-            .set_password(&json)
-            .map_err(|e| format!("couldn't save to the Keychain: {e}"))
-    }
-    #[cfg(target_os = "android")]
-    {
-        let _ = (site, username);
-        Err("NO_SAVED_ACCOUNT".into())
-    }
+    let json = secrets::get(&account_secret(&site, &username)).ok_or("NO_SAVED_ACCOUNT")?;
+    secrets::set(LOGIN_SECRET, &json)
 }
 
 /// Forgets one saved account (the login in use is the frontend's call: the
 /// same username may be saved for another site).
 #[tauri::command]
 fn forget_saved_account(site: String, username: String) -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
-    {
-        match account_entry(&site, &username)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("couldn't remove the saved login: {e}")),
-        }
-    }
-    #[cfg(target_os = "android")]
-    {
-        let _ = (site, username);
-        Ok(())
-    }
+    secrets::delete(&account_secret(&site, &username))
 }
 
 /// The saved username, if a login is saved (the password never leaves Rust).
@@ -1963,35 +1917,17 @@ fn saved_login_username() -> Option<String> {
 /// Saves the login in use; with `site`, also as that site's saved account.
 #[tauri::command]
 fn save_login(username: String, password: String, site: Option<String>) -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
-    {
-        let json = serde_json::to_string(&SavedLogin { username: username.clone(), password })
-            .map_err(|e| e.to_string())?;
-        if let Some(site) = site.filter(|s| !s.is_empty()) {
-            account_entry(&site, &username)?
-                .set_password(&json)
-                .map_err(|e| format!("couldn't save to the Keychain: {e}"))?;
-        }
-        keychain_entry()?
-            .set_password(&json)
-            .map_err(|e| format!("couldn't save to the Keychain: {e}"))
+    let json = serde_json::to_string(&SavedLogin { username: username.clone(), password })
+        .map_err(|e| e.to_string())?;
+    if let Some(site) = site.filter(|s| !s.is_empty()) {
+        secrets::set(&account_secret(&site, &username), &json)?;
     }
-    #[cfg(target_os = "android")]
-    {
-        let _ = (username, password, site);
-        Err("saving a login isn't available on this device yet".into())
-    }
+    secrets::set(LOGIN_SECRET, &json)
 }
 
 #[tauri::command]
 fn forget_login() -> Result<(), String> {
-    #[cfg(not(target_os = "android"))]
-    match keychain_entry()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("couldn't remove the saved login: {e}")),
-    }
-    #[cfg(target_os = "android")]
-    Ok(())
+    secrets::delete(LOGIN_SECRET)
 }
 
 // --- Sync between devices (see sync.rs) ---------------------------------------------
@@ -2857,6 +2793,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            if let Ok(dir) = app.path().app_data_dir() {
+                secrets::set_data_dir(dir);
+            }
             #[cfg(desktop)]
             {
                 setup_tray(app)?;

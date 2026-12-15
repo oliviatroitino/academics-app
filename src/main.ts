@@ -2989,20 +2989,14 @@ async function signIn(automatic = false): Promise<void> {
         enterApp();
       } catch (err) {
         const code = String(err);
-        if (code === "OTHER_LOGIN_PAGE") {
+        // Blackboard's own form refused it: most universities (UCJC too)
+        // sign in on their own page instead, so go there with the login,
+        // which is then learned for next time.
+        if (code === "OTHER_LOGIN_PAGE" || code === "WRONG_LOGIN") {
           await phoneWebSignIn(baseUrl, oneTimeLogin, automatic);
           return;
         }
-        if (code === "WRONG_LOGIN") {
-          phoneLastLogin = oneTimeLogin;
-          phoneWebSignInRow.hidden = false;
-        }
-        signInStatus.textContent =
-          code === "WRONG_LOGIN"
-            ? t().phoneWrongLogin
-            : code === "NO_LOGIN"
-              ? t().phoneNeedsLogin
-              : t().phoneSignInFailed(code);
+        signInStatus.textContent = code === "NO_LOGIN" ? t().phoneNeedsLogin : t().phoneSignInFailed(code);
       }
       return;
     }
@@ -3346,6 +3340,9 @@ function applyLanguage(): void {
     // No Blackboard window on phones: the app signs in itself.
     document.querySelector('[data-i18n="signInTypeHint"]')!.textContent = t().phoneSignInTypeHint;
     document.querySelector('[data-i18n="rememberLogin"]')!.textContent = t().rememberLoginPhone;
+    // Where the login is kept: behind the ?, as it differs by phone.
+    rememberHelp.hidden = false;
+    rememberWhere.textContent = /Android/i.test(navigator.userAgent) ? t().rememberWhereAndroid : t().rememberWhereIphone;
   }
   renderSyncStatus();
   renderAll();
@@ -4787,6 +4784,13 @@ async function notifyUpdates(announcements: Announcement[], grades: GradeChange[
     });
   }
 }
+
+const rememberHelp = document.querySelector<HTMLButtonElement>("#remember-help")!;
+const rememberWhere = document.querySelector<HTMLParagraphElement>("#remember-where")!;
+rememberHelp.addEventListener("click", () => {
+  rememberWhere.hidden = !rememberWhere.hidden;
+  rememberHelp.setAttribute("aria-expanded", String(!rememberWhere.hidden));
+});
 
 const notifyFilesInput = document.querySelector<HTMLInputElement>("#notify-files-on")!;
 notifyFilesInput.addEventListener("change", async () => {
