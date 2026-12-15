@@ -27,6 +27,29 @@ create table if not exists public.sync_vaults (
 alter table public.sync_vaults enable row level security;
 revoke all on table public.sync_vaults from anon, authenticated;
 
+-- When each vault was made (for the limit on new vaults per hour below).
+alter table public.sync_vaults add column if not exists created_at timestamptz not null default now();
+create index if not exists sync_vaults_created_at on public.sync_vaults (created_at);
+
+-- The app's key is public, so anyone could make vaults and files. Two limits
+-- keep the database from filling up (which would stop sync for everyone):
+--   - 400 MB in all (the free plan has 500 MB): no new vaults or files above it;
+--   - at most 200 new vaults an hour.
+-- Errors: SERVER_FULL (the app shows it and tries again later).
+create or replace function public.sync_server_full(p_new_vault boolean)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select pg_catalog.pg_total_relation_size('public.sync_vaults')
+           + coalesce(pg_catalog.pg_total_relation_size(pg_catalog.to_regclass('public.sync_files')), 0)
+           > 400 * 1024 * 1024
+      or (p_new_vault and (select count(*) from public.sync_vaults
+                           where created_at > now() - interval '1 hour') >= 200);
+$$;
+
 -- sha256 of a hex token, as hex.
 create or replace function public.sync_hash(p_token text)
 returns text
@@ -73,6 +96,10 @@ as $$
 declare
   v public.sync_vaults;
 begin
+  if not exists (select 1 from public.sync_vaults where id = p_id)
+     and public.sync_server_full(true) then
+    raise exception 'SERVER_FULL';
+  end if;
   insert into public.sync_vaults (id, verifier, data)
   values (p_id, public.sync_hash(p_token), p_data)
   on conflict (id) do nothing;
@@ -146,13 +173,16 @@ end;
 $$;
 
 revoke all on function public.sync_hash(text) from public, anon, authenticated;
-revoke all on function public.sync_get(text, text) from public;
-revoke all on function public.sync_put(text, text, text, bigint) from public;
-revoke all on function public.sync_rekey(text, text, text, text, bigint) from public;
+revoke all on function public.sync_server_full(boolean) from public, anon, authenticated;
+-- Supabase also grants every new function to "authenticated" directly: the
+-- app doesn't use accounts, so only "anon" gets them.
+revoke all on function public.sync_get(text, text) from public, authenticated;
+revoke all on function public.sync_put(text, text, text, bigint) from public, authenticated;
+revoke all on function public.sync_rekey(text, text, text, text, bigint) from public, authenticated;
 grant execute on function public.sync_get(text, text) to anon;
 grant execute on function public.sync_put(text, text, text, bigint) to anon;
 grant execute on function public.sync_rekey(text, text, text, text, bigint) to anon;
-revoke all on function public.sync_delete(text, text) from public;
+revoke all on function public.sync_delete(text, text) from public, authenticated;
 grant execute on function public.sync_delete(text, text) to anon;
 
 
@@ -201,6 +231,9 @@ set search_path = ''
 as $$
 begin
   perform public.sync_check(p_id, p_token);
+  if public.sync_server_full(false) then
+    raise exception 'SERVER_FULL';
+  end if;
   if (select coalesce(sum(length(data)), 0) from public.sync_files where vault_id = p_id and file_id <> p_file_id)
      + length(p_data) > 140000000 then
     raise exception 'FULL';
@@ -239,9 +272,9 @@ end;
 $$;
 
 revoke all on function public.sync_check(text, text) from public, anon, authenticated;
-revoke all on function public.sync_file_put(text, text, text, text) from public;
-revoke all on function public.sync_file_get(text, text, text) from public;
-revoke all on function public.sync_file_delete(text, text, text) from public;
+revoke all on function public.sync_file_put(text, text, text, text) from public, authenticated;
+revoke all on function public.sync_file_get(text, text, text) from public, authenticated;
+revoke all on function public.sync_file_delete(text, text, text) from public, authenticated;
 grant execute on function public.sync_file_put(text, text, text, text) to anon;
 grant execute on function public.sync_file_get(text, text, text) to anon;
 grant execute on function public.sync_file_delete(text, text, text) to anon;

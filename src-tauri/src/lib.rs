@@ -702,6 +702,23 @@ fn safe_file_name(name: &str) -> String {
     }
 }
 
+/// Computers: whether a file may be opened straight away. Documents, images,
+/// audio, video and archives only: anything else (an app, a script, a
+/// shortcut, a web page) is shown in its folder instead, as files the app
+/// saves don't get the "downloaded from the internet" mark that makes the
+/// system warn before running them.
+#[cfg_attr(mobile, allow(dead_code))]
+fn opens_safely(path: &std::path::Path) -> bool {
+    const SAFE: &[&str] = &[
+        "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "csv", "xls", "xlsx", "ods", "ppt", "pptx", "odp",
+        "pages", "numbers", "key", "epub", "png", "jpg", "jpeg", "gif", "webp", "heic", "bmp", "tif", "tiff",
+        "mp3", "m4a", "wav", "ogg", "flac", "mp4", "m4v", "mov", "webm", "avi", "mkv", "zip",
+    ];
+    path.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .is_some_and(|e| SAFE.contains(&e.as_str()))
+}
+
 /// Files embedded in a content item's HTML body: links to the Blackboard file
 /// store (`bbcswebdav`) on the same site, named from their `data-bbfile`
 /// description (Ultra) or the link's address. Other links are ignored, so the
@@ -1055,6 +1072,12 @@ fn topic_open_file(app: AppHandle, course_name: String, subfolders: Vec<String>,
     }
     #[cfg(desktop)]
     {
+        if !opens_safely(&file) {
+            return app
+                .opener()
+                .reveal_item_in_dir(&file)
+                .map_err(|e| format!("couldn't show it: {e}"));
+        }
         app.opener()
             .open_path(file.to_string_lossy(), None::<&str>)
             .map_err(|e| format!("couldn't open it: {e}"))
@@ -1315,7 +1338,7 @@ async fn download_files(
     #[cfg(desktop)]
     match saved.as_slice() {
         [] => {}
-        [one] => app
+        [one] if opens_safely(one) => app
             .opener()
             .open_path(one.to_string_lossy(), None::<&str>)
             .map_err(|e| format!("saved, but couldn't open it: {e}"))?,
@@ -1849,11 +1872,6 @@ fn fill_or_probe(window: &tauri::Webview, url: &Url, blackboard_host: &str) {
 const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.blackboard";
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_ACCOUNT: &str = "login";
-
-/// UCJC's login page, built in so UCJC works without learning it: for
-/// `ucjc.blackboard.com`, logins are also filled on `ucjc.edu` and its subdomains.
-const UCJC_BLACKBOARD: &str = "ucjc.blackboard.com";
-const UCJC_DOMAIN: &str = "ucjc.edu";
 
 #[cfg(not(target_os = "android"))]
 fn keychain_entry() -> Result<keyring::Entry, String> {
@@ -2389,26 +2407,24 @@ async fn blackboard_sign_in_direct(
     }
 }
 
-/// Only fill the login into HTTPS pages on the Blackboard site itself, on a
-/// login page learned from an earlier sign-in (`learned`: exact sites), or,
-/// for UCJC, on UCJC's own domain.
-fn may_fill_login(url: &Url, blackboard_host: &str, learned: &[String]) -> bool {
+/// Only fill the login into HTTPS pages on the Blackboard site itself, or on
+/// a login page you agreed to fill in (now or at an earlier sign-in:
+/// `allowed`, exact sites). Any other site asks first.
+fn may_fill_login(url: &Url, blackboard_host: &str, allowed: &[String]) -> bool {
     let Some(host) = url.host_str() else { return false };
-    url.scheme() == "https"
-        && (host == blackboard_host
-            || learned.iter().any(|h| h == host)
-            || (blackboard_host == UCJC_BLACKBOARD
-                && (host == UCJC_DOMAIN || host.ends_with(&format!(".{UCJC_DOMAIN}")))))
+    url.scheme() == "https" && (host == blackboard_host || allowed.iter().any(|h| h == host))
 }
 
-/// The sites other than Blackboard that the sign-in window went through, in
-/// order (at most 4): once Blackboard answers as you, these hold the login page.
+/// The login pages to remember once Blackboard answers as you: the sites this
+/// sign-in went through where you agreed to fill the login in. Other sites it
+/// passed through (redirects, portals) aren't remembered, so the login is
+/// never filled there without asking.
 #[tauri::command]
 fn blackboard_sign_in_pages(app: AppHandle) -> Vec<String> {
     app.state::<SignInPages>()
         .0
         .lock()
-        .map(|state| state.visited.clone())
+        .map(|state| state.visited.iter().filter(|h| state.allowed.contains(h)).cloned().collect())
         .unwrap_or_default()
 }
 

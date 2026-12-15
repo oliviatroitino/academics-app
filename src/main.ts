@@ -1172,7 +1172,13 @@ async function uploadTopicFiles(course: Course, topic: Topic, names: string[]): 
     } catch (err) {
       const code = String(err);
       errors.push(
-        code === "TOO_BIG" ? t().topicFileTooBig(name) : code === "FULL" ? t().topicFileServerFull : t().topicFileNotSynced(name, code),
+        code === "TOO_BIG"
+          ? t().topicFileTooBig(name)
+          : code === "FULL"
+            ? t().topicFileServerFull
+            : code === "SERVER_FULL"
+              ? t().syncServerFull
+              : t().topicFileNotSynced(name, code),
       );
     }
   }
@@ -2693,13 +2699,11 @@ const loginPageForget = document.querySelector<HTMLButtonElement>("#login-page-f
 const loginPageLine = document.querySelector<HTMLParagraphElement>("#login-page-line")!;
 
 /** The university's login page, read-only: learned ones with ✎ to forget
- *  them (universities do change them); UCJC's is built in. */
+ *  them (universities do change them). */
 function renderLoginPages(): void {
   const hosts = learnedLoginPages();
-  const builtIn = siteHost(blackboardBase()) === "ucjc";
-  loginPageLine.hidden = hosts.length === 0 && !builtIn;
-  loginPageText.textContent =
-    hosts.length > 0 ? t().loginPageIs(hosts.join(", ")) : builtIn ? t().loginPageBuiltIn("ucjc.edu") : "";
+  loginPageLine.hidden = hosts.length === 0;
+  loginPageText.textContent = hosts.length > 0 ? t().loginPageIs(hosts.join(", ")) : "";
   loginPageForget.hidden = hosts.length === 0;
 }
 
@@ -3315,7 +3319,11 @@ async function syncCalendar(): Promise<void> {
     else void syncUpdates();
   } catch (err) {
     syncStatus.textContent =
-      String(err) === "NOT_SIGNED_IN" ? t().signInToSync : t().syncFailed(String(err));
+      String(err) === "NOT_SIGNED_IN"
+        ? t().signInToSync
+        : String(err) === "SERVER_FULL"
+          ? t().syncServerFull
+          : t().syncFailed(String(err));
     syncStatus.title = "";
   } finally {
     syncing = false;

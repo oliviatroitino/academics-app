@@ -42,7 +42,6 @@ const en = {
   changePassword: "Change password",
   switchAccount: "Switch account",
   loginPageIs: (host: string) => `Login page: ${host}`,
-  loginPageBuiltIn: (host: string) => `Login page: ${host}`,
   loginPageEdit: "Change the login page",
   loginPageForgetAsk: (host: string) =>
     `Forget ${host}? At your next sign-in the app asks before filling in your login on your university's current login page, and remembers that one.`,
@@ -173,6 +172,7 @@ const en = {
   topicFileDeleteEverywhereAsk: (name: string) => `Delete ${name} from all your devices?`,
   topicFileTooBig: (name: string) => `${name} is over 10 MB: it stays on this device.`,
   topicFileServerFull: "Your synced files are over 100 MB: new ones stay on this device.",
+  syncServerFull: "The sync server is full right now: trying again later.",
   topicFileNotSynced: (name: string, why: string) => `${name} didn't sync: ${why}`,
   topicFileSyncOff: "Turn on sync to get it.",
   topicFileGone: "It's no longer on the sync server.",
@@ -457,7 +457,6 @@ const es: Strings = {
   changePassword: "Cambiar contraseña",
   switchAccount: "Cambiar de cuenta",
   loginPageIs: (host) => `Página de inicio de sesión: ${host}`,
-  loginPageBuiltIn: (host) => `Página de inicio de sesión: ${host}`,
   loginPageEdit: "Cambiar la página de inicio de sesión",
   loginPageForgetAsk: (host) =>
     `¿Olvidar ${host}? En tu próximo inicio de sesión la app preguntará antes de rellenar tus datos en la página actual de tu universidad, y la recordará.`,
@@ -588,6 +587,7 @@ const es: Strings = {
   topicFileDeleteEverywhereAsk: (name) => `¿Borrar ${name} de todos tus dispositivos?`,
   topicFileTooBig: (name) => `${name} pasa de 10 MB: se queda en este dispositivo.`,
   topicFileServerFull: "Tus archivos sincronizados pasan de 100 MB: los nuevos se quedan en este dispositivo.",
+  syncServerFull: "El servidor de sincronización está lleno ahora: se volverá a intentar más tarde.",
   topicFileNotSynced: (name, why) => `${name} no se ha sincronizado: ${why}`,
   topicFileSyncOff: "Activa la sincronización para descargarlo.",
   topicFileGone: "Ya no está en el servidor de sincronización.",
