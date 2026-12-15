@@ -214,7 +214,7 @@ async fn rpc(function: &str, body: Value) -> Result<Value, String> {
         return Ok(value);
     }
     match value["message"].as_str() {
-        Some(m @ ("WRONG_KEY" | "CONFLICT" | "NO_VAULT" | "FULL")) => Err(m.to_string()),
+        Some(m @ ("WRONG_KEY" | "CONFLICT" | "NO_VAULT" | "FULL" | "SERVER_FULL")) => Err(m.to_string()),
         Some(m) => Err(format!("sync server: {m}")),
         None => Err(format!("sync server: HTTP {}", status.as_u16())),
     }

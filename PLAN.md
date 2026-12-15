@@ -234,6 +234,8 @@ Each section is its own branch and PR.
       everywhere. Topics also list Blackboard files not on this device yet.
 - [ ] **Course grades on the course page:** see a course's grades (and
       what's still ungraded) in its own page (needs design).
+- [ ] **New grade in Updates opens that grade:** tapping a "new grade"
+      update opens Blackboard on that grade (not just the course).
 - [ ] **Themes:** colour themes besides light and dark (Settings →
       General → Appearance) (needs design).
 - [x] **Custom card order on the homepage:** Settings → General → Main
