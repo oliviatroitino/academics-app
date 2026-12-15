@@ -2,7 +2,7 @@
 
 # Academics
 
-Una app para Mac, Windows e iPhone que reúne tus entregas, asignaturas,
+Una app para Mac, Windows, iPhone y Android que reúne tus entregas, asignaturas,
 novedades y archivos de Blackboard en un solo sitio, con recordatorios antes
 de cada fecha límite.
 
@@ -17,8 +17,10 @@ universidad. Disponible en español e inglés.
    repositorio, en la versión más reciente (X.Y.Z es el número de versión):
    - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
    - Mac (Apple Silicon o Intel): **`Academics_X.Y.Z_universal.dmg`**
+   - Android: **`Academics_X.Y.Z_android.apk`** (abre la página de Releases
+     en el teléfono)
 
-Luego sigue los pasos de tu ordenador.
+Luego sigue los pasos de tu dispositivo.
 
 ### Windows
 
@@ -64,6 +66,23 @@ desarrollador de pago. Para instalarla en tu propio iPhone con un Apple ID
 gratuito, consulta
 [Compilar e instalar en un iPhone](#compilar-e-instalar-en-un-iphone).
 
+### Android
+
+Necesita Android 11 o posterior.
+
+1. **Instala.** Abre el `.apk` descargado. Android pide permiso para instalar
+   apps desde el navegador (o Archivos): activa **Permitir de esta fuente**,
+   vuelve atrás y toca **Instalar**. Google Play Protect puede decir que no
+   conoce la app: toca **Más detalles → Instalar de todas formas**.
+2. **Abre Academics** e inicia sesión. La primera vez que prepara los
+   recordatorios pide permitir **Alarmas y recordatorios**, para que lleguen
+   a su hora: actívalo.
+
+Las descargas van a **Descargas/Academics** (app Archivos). Para actualizar,
+instala el `.apk` nuevo de la misma forma; se conservan los ajustes y el
+inicio de sesión guardado. Para desinstalar: mantén pulsada la app →
+**Desinstalar**.
+
 ## Primer uso
 
 1. **Idioma:** elige **English** o **Español** arriba a la derecha.
@@ -98,8 +117,8 @@ iniciar sesión.
 - **Inicio de sesión en Blackboard** en una ventana que abre la app. La app
   solo se abre con la sesión iniciada; **Cerrar sesión** está arriba a la
   derecha. Con **Recordar** marcado, tu usuario y contraseña se guardan en el
-  Administrador de credenciales de Windows o en el Llavero (nunca en el
-  archivo de ajustes) y solo se rellenan en Blackboard y en las páginas de
+  Administrador de credenciales de Windows, en el Llavero o en el Keystore de
+  Android (nunca en el archivo de ajustes) y solo se rellenan en Blackboard y en las páginas de
   acceso que hayas aceptado. **Olvidar**, en la pantalla de acceso, los borra.
 - **Próximas entregas**, agrupadas en Atrasadas (últimos 7 días), Hoy,
   Mañana, Próximos 7 días y Más adelante. **Hecho** pasa una entrega a la
@@ -123,7 +142,7 @@ iniciar sesión.
   descarga para guardar los archivos de un tema (o **Descargar todos los
   archivos** para toda la asignatura) en
   `<carpeta de descargas>/<asignatura>/<tema>`. **Mostrar en Finder / en el
-  Explorador** (o **Abrir en Archivos** en el iPhone) abre esa carpeta, y el
+  Explorador** (o **Abrir en Archivos** en los teléfonos) abre esa carpeta, y el
   clip añade tus propios archivos (apuntes, ejercicios) a un tema, que se
   sincronizan con tus otros dispositivos. Los archivos de Blackboard que aún
   no están en este dispositivo aparecen atenuados: pulsa uno para
@@ -155,7 +174,7 @@ iniciar sesión.
   entregas y exámenes propios, los nombres, colores y Mostrar/Ocultar de las
   asignaturas, los profesores corregidos, lo leído en Novedades, la vista con
   la que se abre "Próximas entregas" y los recordatorios son iguales en todos
-  los dispositivos donde inicies sesión (Mac, Windows, iPhone). Ajustes →
+  los dispositivos donde inicies sesión (Mac, Windows, iPhone, Android). Ajustes →
   Sincronización muestra cuándo se sincronizó por última vez. Consulta
   [Sincronización entre dispositivos](#sincronización-entre-dispositivos).
 
@@ -176,7 +195,8 @@ Cómo se mantiene privada:
   identificador de Blackboard, ni tus entregas; solo un identificador y un
   token codificados, y los datos cifrados.
 - La clave derivada (nunca la contraseña) se guarda en el Llavero en el
-  iPhone y en el Administrador de credenciales en Windows; en el Mac, solo
+  iPhone, en el Administrador de credenciales en Windows y en el Keystore en
+  Android; en el Mac, solo
   en memoria, y se vuelve a crear con tu inicio de sesión guardado.
   **Cerrar sesión** la borra.
 - **Ajustes → Sincronización → Borrar los datos sincronizados** borra tu
@@ -312,9 +332,23 @@ compilaciones de publicación. En el iPhone, las descargas van a Archivos ›
 En mi iPhone › Academics, y los recordatorios llegan a las horas de Ajustes →
 Avisos, aunque la app esté cerrada.
 
+## Compilar e instalar en Android
+
+Necesita Android Studio (por el SDK, el NDK y Java) y los destinos de Rust
+(`rustup target add aarch64-linux-android`). Define `JAVA_HOME`,
+`ANDROID_HOME` y `NDK_HOME` y, con un teléfono o emulador conectado:
+
+```sh
+npm run tauri android build -- --debug --target aarch64 --apk
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+```
+
+Los `.apk` de las versiones se firman con la clave del proyecto en GitHub
+(abajo).
+
 ## Instaladores y publicaciones
 
-Los instaladores de Windows y Mac los compila GitHub Actions
+Los instaladores de Windows, Mac y Android los compila GitHub Actions
 (`.github/workflows/build.yml`), así que no hace falta un PC con Windows:
 
 - **Al publicar una versión:** subir una etiqueta como `v0.7.0` los compila y
@@ -326,7 +360,12 @@ Los instaladores de Windows y Mac los compila GitHub Actions
   en esa ejecución.
 
 Windows tiene un `.exe` de instalación (recomendado) y un `.msi`; Mac tiene
-un `.dmg` con una sola app para Apple Silicon e Intel. La app de Mac lleva
+un `.dmg` con una sola app para Apple Silicon e Intel; Android tiene un
+`.apk`, firmado con una clave de publicación guardada en los secretos del
+repositorio (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; sin ellos no se genera el
+`.apk`). Todas las versiones deben usar la misma clave, o los teléfonos
+rechazan la actualización. La app de Mac lleva
 firma ad hoc (`signingIdentity: "-"` en `tauri.conf.json`), sin notarizar.
 
 Los minutos de GitHub Actions son gratis en los repositorios públicos. Una
@@ -367,9 +406,10 @@ src-tauri/            Parte en Rust
   capabilities/       Qué puede hacer la ventana principal
   icons/              Icono de la app en todos los tamaños y el de la barra de menús
   gen/apple/          El proyecto de iPhone (Xcode)
+  gen/android/        El proyecto de Android (Gradle)
 
 supabase/schema.sql   La tabla y las funciones del servidor de sincronización
-.github/workflows/    Instaladores de Windows y Mac en GitHub Actions
+.github/workflows/    Instaladores de Windows, Mac y Android en GitHub Actions
 PLAN.md               Hoja de ruta y progreso
 PRIVACY.md            Política de privacidad (también en Acerca de, en la app)
 README.md             Este README en inglés
