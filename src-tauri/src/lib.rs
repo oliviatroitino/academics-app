@@ -857,6 +857,19 @@ fn downloads_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     }
 }
 
+/// Whether reminders can arrive on time: on Android, "Alarms & reminders" must
+/// be allowed (`open`: open that switch if it isn't). Elsewhere always true.
+#[tauri::command]
+fn exact_alarms(open: bool) -> Result<bool, String> {
+    #[cfg(target_os = "android")]
+    return android_files::exact_alarms(open);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = open;
+        Ok(true)
+    }
+}
+
 /// Phones: shows a file (opened in an app that can) or a folder (in Files).
 #[cfg(mobile)]
 fn phone_show(app: &AppHandle, path: &std::path::Path, folder: bool) -> Result<(), String> {
@@ -2886,6 +2899,7 @@ pub fn run() {
             topic_fetch,
             topic_unsync,
             blackboard_sign_in_pages,
+            exact_alarms,
             set_tray_labels
         ])
         .build(tauri::generate_context!())

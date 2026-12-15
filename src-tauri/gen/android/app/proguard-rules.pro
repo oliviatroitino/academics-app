@@ -21,3 +21,4 @@
 #-renamesourcefileattribute SourceFile
 # Called from Rust through JNI (src-tauri/src/android_files.rs): keep it.
 -keep class com.olivia.academicsapp.FileOpener { *; }
+-keep class com.olivia.academicsapp.ExactAlarms { *; }

@@ -287,6 +287,8 @@ interface Settings {
   signed_out: boolean;
   /** Notify about new files on Blackboard (one per course, per check). Per device. */
   notify_files: boolean;
+  /** Android: asked once to allow "Alarms & reminders" (exact reminder times). Per device. */
+  exact_alarms_asked: boolean;
   /** Your topic files on the sync server: file id → where it belongs and its
    *  key, or null once deleted (so deleting reaches every device). Synced. */
   topic_files: Record<string, SyncedTopicFile | null>;
@@ -406,6 +408,7 @@ function defaultSettings(): Settings {
     card_order: [...CARD_NAMES],
     signed_out: false,
     notify_files: true,
+    exact_alarms_asked: false,
     topic_files: {},
   };
 }
@@ -5178,6 +5181,17 @@ async function ensureNotificationPermission(): Promise<boolean> {
   return granted;
 }
 
+/** Android: reminders can come up to about an hour late unless "Alarms &
+ *  reminders" is allowed. Asks once; no means they still come, maybe late. */
+async function askExactAlarmsOnce(): Promise<void> {
+  if (config.settings.exact_alarms_asked || !/Android/i.test(navigator.userAgent)) return;
+  if (await invoke<boolean>("exact_alarms", { open: false }).catch(() => true)) return;
+  config.settings.exact_alarms_asked = true;
+  await saveConfig();
+  const yes = await ask(t().exactAlarmsAsk, { title: t().exactAlarmsTitle, kind: "info" });
+  if (yes) await invoke("exact_alarms", { open: true }).catch(() => {});
+}
+
 /** Phones schedule reminders with the phone itself, so they arrive even
  *  when the app is closed; computers send them while the app runs. */
 async function updateReminders(): Promise<void> {
@@ -5278,6 +5292,7 @@ async function scheduleReminders(): Promise<void> {
   const now = new Date();
   const planned = plannedReminders(now).filter((p) => p.at > now);
   if (!(await ensureNotificationPermission())) return;
+  if (planned.length > 0) await askExactAlarmsOnce();
   // Not cancelAll(): on iOS it fails (plugin 2.4 sends no ids).
   const scheduled = await pending();
   if (scheduled.length > 0) await cancel(scheduled.map((n) => n.id));
@@ -5291,11 +5306,13 @@ async function scheduleReminders(): Promise<void> {
   });
 }
 
-/** The notification plugin's iOS code (2.4.0) reads the time it's given
- *  ("…Z", UTC) as if it were local time. Shift it by the time zone offset so
- *  the reminder fires at the right local time. Check again on Android, and
- *  when the plugin is updated. */
+/** The notification plugin's iOS code (still in 2.8.1) reads the time it's
+ *  given ("…Z", UTC) as if it were local time: on iPhones, shift it by the
+ *  time zone offset so the reminder fires at the right local time. Android
+ *  reads it correctly (shifting there made reminders an hour late in Spain).
+ *  Check again when the plugin is updated. */
 function asPhoneLocalTime(date: Date): Date {
+  if (!isPhone || /Android/i.test(navigator.userAgent)) return date;
   return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
 }
 
