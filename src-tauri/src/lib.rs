@@ -7,6 +7,8 @@
 // TypeScript, so the Rust side stays easy to read while you're still getting
 // comfortable with the language.
 
+#[cfg(target_os = "android")]
+mod android_files;
 mod secrets;
 mod sync;
 
@@ -840,11 +842,41 @@ fn downloads_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
         };
         Ok(root)
     }
-    #[cfg(mobile)]
+    // Android: the phone's Downloads/Academics, visible in the Files app.
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        Ok(android_files::downloads_dir()?.join("Academics"))
+    }
+    // iPhone: the app's Documents, shown in Files › On My iPhone › Academics.
+    #[cfg(target_os = "ios")]
     {
         app.path()
             .document_dir()
             .map_err(|e| format!("couldn't find the Documents folder: {e}"))
+    }
+}
+
+/// Phones: shows a file (opened in an app that can) or a folder (in Files).
+#[cfg(mobile)]
+fn phone_show(app: &AppHandle, path: &std::path::Path, folder: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        android_files::open(path, folder)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        let _ = folder;
+        // The Files app's own link opens the file or the folder.
+        let link = Url::from_file_path(path)
+            .map_err(|_| "couldn't open it".to_string())?
+            .as_str()
+            .replacen("file://", "shareddocuments://", 1);
+        app.opener()
+            .open_url(link, None::<&str>)
+            .map_err(|e| format!("couldn't open it: {e}"))
     }
 }
 
@@ -1066,6 +1098,7 @@ async fn topic_unsync(id: String) -> Result<bool, String> {
 /// Opens one of a topic's files (phones: in the Files app).
 #[tauri::command]
 fn topic_open_file(app: AppHandle, course_name: String, subfolders: Vec<String>, path: String) -> Result<(), String> {
+    #[cfg(desktop)]
     use tauri_plugin_opener::OpenerExt;
     let file = topic_file_path(&app, &course_name, &subfolders, &path)?;
     if !file.is_file() {
@@ -1085,13 +1118,7 @@ fn topic_open_file(app: AppHandle, course_name: String, subfolders: Vec<String>,
     }
     #[cfg(mobile)]
     {
-        let link = Url::from_file_path(&file)
-            .map_err(|_| "couldn't open it".to_string())?
-            .as_str()
-            .replacen("file://", "shareddocuments://", 1);
-        app.opener()
-            .open_url(link, None::<&str>)
-            .map_err(|e| format!("couldn't open it: {e}"))
+        phone_show(&app, &file, false)
     }
 }
 
@@ -1111,6 +1138,7 @@ fn blackboard_show_course_folder(
     // them): opens the deepest one that exists.
     subfolders: Option<Vec<String>>,
 ) -> Result<(), String> {
+    #[cfg(desktop)]
     use tauri_plugin_opener::OpenerExt;
     let mut folder = course_folder(&app, &course_name)?;
     if !folder.is_dir() {
@@ -1135,13 +1163,7 @@ fn blackboard_show_course_folder(
     }
     #[cfg(mobile)]
     {
-        let link = Url::from_file_path(&folder)
-            .map_err(|_| "couldn't open the folder".to_string())?
-            .as_str()
-            .replacen("file://", "shareddocuments://", 1);
-        app.opener()
-            .open_url(link, None::<&str>)
-            .map_err(|e| format!("couldn't open the folder: {e}"))
+        phone_show(&app, &folder, true)
     }
 }
 
@@ -1283,6 +1305,7 @@ async fn download_files(
     files: Vec<(String, Url)>,
     bulk: bool,
 ) -> Result<Vec<String>, String> {
+    #[cfg(desktop)]
     use tauri_plugin_opener::OpenerExt;
     let mut saved = Vec::new();
     for (name, url) in files {
@@ -1326,15 +1349,13 @@ async fn download_files(
     }
     #[cfg(mobile)]
     if let Some(first) = saved.first() {
-        // The Files app's own link opens the file (one) or its folder (several).
-        let shown = if saved.len() == 1 { first.as_path() } else { folder };
-        let link = Url::from_file_path(shown)
-            .map_err(|_| "saved, but couldn't show it".to_string())?
-            .as_str()
-            .replacen("file://", "shareddocuments://", 1);
-        app.opener()
-            .open_url(link, None::<&str>)
-            .map_err(|e| format!("saved, but couldn't show it: {e}"))?;
+        // The file (one) or its folder (several).
+        if saved.len() == 1 {
+            phone_show(app, first, false)
+        } else {
+            phone_show(app, folder, true)
+        }
+        .map_err(|e| format!("saved, but {e}"))?;
     }
     #[cfg(desktop)]
     match saved.as_slice() {

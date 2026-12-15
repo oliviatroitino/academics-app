@@ -19,3 +19,5 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Called from Rust through JNI (src-tauri/src/android_files.rs): keep it.
+-keep class com.olivia.academicsapp.FileOpener { *; }

@@ -284,6 +284,11 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
       app key, which each university's admin registers.
 
 **Needed (about a day in total):**
+- [ ] **Security audit of the whole project** (ask Claude for it): Rust
+      commands and their checks, sign-in and auto-fill, saved logins
+      (Keychain, Credential Manager, Android Keystore), sync encryption
+      and the Supabase functions, downloads and file paths, the GitHub
+      workflow and its secrets, dependencies. Before publishing.
 - [ ] Paid Apple Developer Program account (99 USD/year): App Store and
       TestFlight need it. Google Play: one-time 25 USD.
 - [x] Privacy policy in the app (About → Privacy policy, EN/ES) and in
