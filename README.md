@@ -2,7 +2,7 @@
 
 # Academics
 
-An app for Mac, Windows and iPhone that puts your Blackboard deadlines,
+An app for Mac, Windows, iPhone and Android that puts your Blackboard deadlines,
 courses, news and files in one place, with reminders before things are due.
 
 Deadlines come straight from your Blackboard calendar once you're signed in,
@@ -16,8 +16,10 @@ and Spanish.
    under the newest version (X.Y.Z is the version number):
    - Windows: **`Academics_X.Y.Z_x64-setup.exe`**
    - Mac (Apple Silicon or Intel): **`Academics_X.Y.Z_universal.dmg`**
+   - Android: **`Academics_X.Y.Z_android.apk`** (open the Releases page on
+     the phone)
 
-Then follow the steps for your computer.
+Then follow the steps for your device.
 
 ### Windows
 
@@ -58,6 +60,21 @@ There's no iPhone download yet: Apple only allows that with a paid developer
 account. To put it on your own iPhone with a free Apple ID, see
 [Building and installing on an iPhone](#building-and-installing-on-an-iphone).
 
+### Android
+
+Needs Android 11 or newer.
+
+1. **Install.** Open the downloaded `.apk`. Android asks to allow installing
+   apps from your browser (or Files): turn **Allow from this source** on, go
+   back, and tap **Install**. Google Play Protect may say it doesn't know the
+   app: tap **More details → Install anyway**.
+2. **Open Academics** and sign in. The first time it sets up reminders it
+   asks to allow **Alarms & reminders**, so they arrive on time: turn it on.
+
+Downloads go to **Downloads/Academics** (Files app). To update, install the
+newer `.apk` the same way; settings and saved login are kept. To uninstall:
+press and hold the app → **Uninstall**.
+
 ## First run
 
 1. **Language:** choose **English** or **Español** at the top right.
@@ -86,8 +103,8 @@ calendar link. Updates, course names, downloads and sync need signing in.
 
 - **Sign in to Blackboard** in a window the app opens. The app opens only
   when signed in; **Sign out** is at the top right. With **Remember** ticked,
-  your login is kept in the Windows Credential Manager or the Keychain
-  (never in the settings file) and filled only into Blackboard and the login
+  your login is kept in the Windows Credential Manager, the Keychain or the
+  Android Keystore (never in the settings file) and filled only into Blackboard and the login
   pages you said yes to. **Forget** on the sign-in screen removes it.
 - **Upcoming deadlines**, grouped into Overdue (last 7 days), Today,
   Tomorrow, Next 7 days and Later. **Done** moves an item into a collapsed
@@ -109,7 +126,7 @@ calendar link. Updates, course names, downloads and sync need signing in.
   percentage), click a title for its description, and use the download icon
   to save a topic's files (or **Download all** for the whole course) into
   `<download folder>/<course>/<topic>`. **Show in Finder / Explorer** (or
-  **Open in Files** on the iPhone) opens that folder, and the paperclip
+  **Open in Files** on phones) opens that folder, and the paperclip
   attaches your own files (notes, exercises) to a topic, synced to your
   other devices. Blackboard files not downloaded on this device yet show
   faded: tap one to get it. Files professors
@@ -136,7 +153,7 @@ calendar link. Updates, course names, downloads and sync need signing in.
 - **Sync between your devices**: Done marks, your own assignments and exams,
   course names, colours and Show/Hide, professor fixes, read news, the view
   Upcoming opens in and reminder settings are the same on every device you
-  sign in on (Mac, Windows, iPhone). Settings → Sync shows when it last
+  sign in on (Mac, Windows, iPhone, Android). Settings → Sync shows when it last
   synced. See [Sync between devices](#sync-between-devices).
 
 ## Sync between devices
@@ -153,8 +170,8 @@ How it stays private:
 - The server is a small Supabase database (`supabase/schema.sql`). It never
   gets your password, your name or Blackboard id, or your deadlines; only a
   scrambled id, a scrambled token, and the encrypted data.
-- The derived key (never the password) is kept in the Keychain on the iPhone
-  and the Credential Manager on Windows; on the Mac only in memory, made
+- The derived key (never the password) is kept in the Keychain on the iPhone,
+  the Credential Manager on Windows and the Keystore on Android; on the Mac only in memory, made
   again from your saved login. **Sign out** forgets it.
 - **Settings → Sync → Delete synced data** deletes your copy from the server
   and turns sync off on that device. Your other devices upload theirs again
@@ -276,9 +293,22 @@ Swift start-up functions in release builds. On the iPhone, downloads go to
 Files › On My iPhone › Academics, and reminders come at the times set in
 Settings → Reminders, even with the app closed.
 
+## Building and installing on Android
+
+Needs Android Studio (for the SDK, the NDK and Java) and the Rust targets
+(`rustup target add aarch64-linux-android`). Set `JAVA_HOME`, `ANDROID_HOME`
+and `NDK_HOME`, then, with a phone or emulator connected:
+
+```sh
+npm run tauri android build -- --debug --target aarch64 --apk
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+```
+
+Release `.apk`s are signed with the project's key on GitHub (below).
+
 ## Installers and releases
 
-Windows and Mac installers are built by GitHub Actions
+Windows, Mac and Android installers are built by GitHub Actions
 (`.github/workflows/build.yml`), so no Windows PC is needed:
 
 - **On a release:** pushing a tag like `v0.7.0` builds them and attaches
@@ -289,7 +319,11 @@ Windows and Mac installers are built by GitHub Actions
   workflow**. The installers appear as downloads under that run.
 
 Windows gets a setup `.exe` (recommended) and an `.msi`; Mac gets a `.dmg`
-with one app for Apple Silicon and Intel. The Mac app is ad-hoc signed
+with one app for Apple Silicon and Intel; Android gets one `.apk`, signed
+with a release key kept in the repository's secrets (`ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`;
+without them the `.apk` is skipped). Every release must use the same key, or
+phones refuse the update. The Mac app is ad-hoc signed
 (`signingIdentity: "-"` in `tauri.conf.json`), not notarised.
 
 GitHub Actions minutes are free on public repositories. A release takes
@@ -329,9 +363,10 @@ src-tauri/            Rust backend
   capabilities/       What the main window is allowed to do
   icons/              App icon in every size, plus the Mac menu-bar icon
   gen/apple/          The iPhone (Xcode) project
+  gen/android/        The Android (Gradle) project
 
 supabase/schema.sql   The sync server's table and functions
-.github/workflows/    Windows and Mac installers on GitHub Actions
+.github/workflows/    Windows, Mac and Android installers on GitHub Actions
 PLAN.md               Roadmap and progress
 PRIVACY.md            Privacy policy (also in the app's About)
 README.es.md          This README in Spanish

@@ -1,14 +1,15 @@
-# Builds the installers on GitHub's machines: Windows (.exe and .msi) and
-# Mac (.dmg, one app for both Apple Silicon and Intel).
+# Builds the installers on GitHub's machines: Windows (.exe and .msi), Mac
+# (.dmg, one app for both Apple Silicon and Intel) and Android (.apk).
 #
 # - Pushing a version tag (e.g. v0.7.0) builds them and attaches them to one
 #   draft GitHub Release for that tag. Publish the draft by hand on GitHub.
 # - Changing this file in a pull request, or "Run workflow" on the Actions
 #   tab, builds them as downloadable artifacts without making a release.
+# - Android needs the release signing key in the repo's secrets
+#   (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+#   ANDROID_KEY_PASSWORD); without them that job skips the .apk.
 #
-# Private-repo Actions minutes: Windows counts double and Mac ten times, so a
-# release costs roughly 30 (Windows) + 150-200 (Mac) of the 2,000 free
-# minutes a month.
+# Actions minutes are free on public repositories.
 
 name: Build installers
 
@@ -46,7 +47,7 @@ jobs:
           id=$(gh api --method POST "repos/${{ github.repository }}/releases" \
             -f tag_name="${{ github.ref_name }}" \
             -f name="Academics ${{ github.ref_name }}" \
-            -f body="Installers for ${{ github.ref_name }}: Windows (setup .exe or .msi) and Mac (.dmg). See README for how to install." \
+            -f body="Installers for ${{ github.ref_name }}: Windows (setup .exe or .msi), Mac (.dmg) and Android (.apk). See README for how to install." \
             -F draft=true \
             --jq .id)
           test -n "$id" || { echo "No release id from GitHub"; exit 1; }
@@ -110,4 +111,83 @@ jobs:
         with:
           name: academics-${{ matrix.name }}
           path: ${{ matrix.bundle }}
+          if-no-files-found: error
+
+  # Android: one .apk for phones (64- and 32-bit ARM), signed with the
+  # release key from the repo's secrets, attached to the draft release.
+  android:
+    needs: release
+    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attaches the .apk to the draft release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "./src-tauri -> target"
+          key: android
+
+      - run: npm ci
+
+      # The runner has the Android SDK and NDK installed already.
+      - name: Signing key from the repo's secrets
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No Android signing key in the repo's secrets: no .apk this time."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build the .apk
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npm run tauri android build -- --apk --target aarch64 armv7
+          version=$(node -p "require('./package.json').version")
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+            "Academics_${version}_android.apk"
+
+      - name: Attach it to the draft release
+        if: steps.key.outputs.ready == 'true' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" Academics_*_android.apk --clobber
+
+      - name: Upload the .apk as an artifact
+        if: steps.key.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: academics-android
+          path: Academics_*_android.apk
           if-no-files-found: error

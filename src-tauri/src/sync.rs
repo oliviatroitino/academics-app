@@ -14,7 +14,8 @@
 // never learns who you are, nor your password, nor what's in the vault.
 //
 // The derived key (never the password) is kept in the iPhone Keychain / Windows
-// Credential Manager, so sync keeps working between sign-ins. A previous key is
+// Credential Manager / Android Keystore (secrets.rs), so sync keeps working
+// between sign-ins. A previous key is
 // kept after a password change, to re-encrypt the vault with the new one.
 // On the Mac it's kept in memory only and made again from the saved login at
 // each launch: macOS kept asking "allow access?" for it, even after "Always
@@ -39,6 +40,9 @@ const SUPABASE_KEY: &str = "sb_publishable_yHwbMwlxVJqrJn6QVg1ocA_zPVB060V";
 const KEYCHAIN_SERVICE: &str = "com.olivia.academicsapp.sync";
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 const KEYCHAIN_ACCOUNT: &str = "key";
+/// Android: the keys' name in secrets.rs (encrypted with the Keystore).
+#[cfg(target_os = "android")]
+const ANDROID_SECRET: &str = "sync-key";
 
 /// One person's vault key, derived from their password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,7 +144,9 @@ pub fn load_keys() -> Option<StoredKeys> {
         .ok()
         .and_then(|entry| entry.get_password().ok())
         .and_then(|json| serde_json::from_str(&json).ok());
-    #[cfg(any(target_os = "android", target_os = "macos"))]
+    #[cfg(target_os = "android")]
+    let keys: Option<StoredKeys> = crate::secrets::get(ANDROID_SECRET).and_then(|json| serde_json::from_str(&json).ok());
+    #[cfg(target_os = "macos")]
     let keys: Option<StoredKeys> = None;
     set_cache(keys.clone());
     keys
@@ -167,12 +173,16 @@ pub fn store_keys(keys: &StoredKeys) -> Result<(), String> {
     }
     #[cfg(target_os = "android")]
     {
-        let _ = keys;
-        Err("sync isn't available on this device yet".into())
+        let json = serde_json::to_string(keys).map_err(|e| e.to_string())?;
+        crate::secrets::set(ANDROID_SECRET, &json).map_err(|e| format!("couldn't save the sync key: {e}"))?;
+        set_cache(Some(keys.clone()));
+        Ok(())
     }
 }
 
 pub fn forget_keys() {
+    #[cfg(target_os = "android")]
+    let _ = crate::secrets::delete(ANDROID_SECRET);
     #[cfg(not(any(target_os = "android", target_os = "macos")))]
     if let Ok(entry) = keychain_entry() {
         let _ = entry.delete_credential();

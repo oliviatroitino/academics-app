@@ -65,10 +65,14 @@
         <div id="login-fields" class="login-fields">
           <input id="login-username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="username" />
           <input id="login-password" type="password" autocomplete="current-password" data-i18n-placeholder="password" />
-          <label class="remember">
-            <input id="login-remember" type="checkbox" checked />
-            <span data-i18n="rememberLogin"></span>
-          </label>
+          <div class="remember-row">
+            <label class="remember">
+              <input id="login-remember" type="checkbox" checked />
+              <span data-i18n="rememberLogin"></span>
+            </label>
+            <button id="remember-help" class="icon-help" type="button" data-i18n-title="rememberWhereLabel" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></button>
+          </div>
+          <p id="remember-where" class="hint remember-where" hidden></p>
         </div>
         <p id="saved-login" class="saved-login hint" hidden>
           <span id="saved-login-text"></span>

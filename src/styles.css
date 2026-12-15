@@ -2364,3 +2364,28 @@ html.phone .assignment .edit-button svg {
 .privacy-policy p {
   margin: 0 0 0.4rem;
 }
+
+/* "Remember on this phone" and its ? (where the login is kept). */
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.icon-help {
+  display: inline-flex;
+  padding: 0.3rem;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.icon-help[hidden],
+.remember-where[hidden] {
+  display: none;
+}
+
+.remember-where {
+  margin: 0;
+}

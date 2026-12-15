@@ -44,6 +44,10 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 # Sync's key derivation (Argon2) is slow on purpose; unoptimized (debug, and the
 # iPhone's debug build) it would take many seconds, so always optimize it.
 [profile.dev.package.argon2]
