@@ -183,8 +183,10 @@ h1 {
   color: var(--accent);
 }
 
-/* The settings page takes the place of the main page and the sign-in screen. */
+/* The settings page takes the place of the main page, a course's page and
+   the sign-in screen (closing it goes back to where you were). */
 body.in-settings #app-content,
+body.in-settings #course-page,
 body.in-settings #sign-in-gate {
   display: none;
 }
