@@ -138,7 +138,8 @@ two pieces reworked.
 - [x] Notifications for new announcements and grades
 - [x] Click an Added file: saved to Downloads/Academics/<course> and opened;
       items without files open the course in a Blackboard window
-- [ ] Check grade-change detection when a professor next grades something
+- [x] Check grade-change detection when a professor next grades something
+      (works, Dec 2026)
 
 ## Saved login (done, Dec 2026)
 
@@ -231,6 +232,10 @@ Each section is its own branch and PR.
       vault): up to 10 MB each, 100 MB per person (`sync_files`). Other
       devices list them and download one when tapped; deleting deletes
       everywhere. Topics also list Blackboard files not on this device yet.
+- [ ] **Course grades on the course page:** see a course's grades (and
+      what's still ungraded) in its own page (needs design).
+- [ ] **Themes:** colour themes besides light and dark (Settings →
+      General → Appearance) (needs design).
 - [x] **Custom card order on the homepage:** Settings → General → Main
       page, ↑ ↓ per card. Phones: all three; computers: Upcoming stays on the
       left (the calendar needs the width), Updates and Courses swap on the
@@ -266,7 +271,10 @@ Checked Dec 2026 against Apple's guidelines of Oct 16, 2026. Today the app
 ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
 
 **Blocker:** permission from Anthology (Blackboard's owner).
-- [ ] Email Anthology for permission (draft in the chat, Dec 2026): to use
+- [ ] Email UCJC's IT / e-learning team first (draft in EMAILS.md, local
+      only): ask for their support, or a letter, for the Anthology request,
+      and whether they'd enable it as an official integration.
+- [ ] Email Anthology for permission (draft in EMAILS.md, local only): to use
       Blackboard's name to describe the app (Apple 5.2.1, Play's IP
       policy) and to access Blackboard with the student's own session
       (Apple 5.2.2: "specifically permitted ... Authorization must be
@@ -278,8 +286,9 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
       TestFlight need it. Google Play: one-time 25 USD.
 - [x] Privacy policy in the app (About → Privacy policy, EN/ES) and in
       PRIVACY.md (Dec 2026).
-- [ ] Privacy policy: a real contact (it says "the app's GitHub page",
-      which is private) and a public web copy for the store listing.
+- [x] Privacy policy contact and public copy: the repo is public now, so
+      "the app's GitHub page" works as the contact and PRIVACY.md on
+      GitHub is the web copy for the store listing (Dec 2026).
 - [x] Delete your synced data: `sync_delete` on the server and Settings →
       Sync → Delete synced data (server copy + sync off here).
 - [ ] Apple privacy labels and Google Play's Data safety form.
