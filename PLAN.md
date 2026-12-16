@@ -97,13 +97,15 @@ two pieces reworked.
       Debug build only for now: Xcode 16.3 hides the plugins' Swift start-up
       functions in release builds. Recheck when the plugins or Xcode update.
 
-### Android (about 1 to 2 days)
+### Android (done, Dec 2026: v0.22.0)
 
-- [ ] Install Android Studio, run `npm run tauri android init`, test on a phone
-- [ ] Saved login: keyring doesn't support Android; use the Android Keystore
-- [ ] Recheck the notification plugin's scheduling and time handling on Android
-- [ ] Downloads: the Files-app link is iPhone-only; Android needs its own
-- [ ] A downloadable `.apk` in the GitHub release (no store account needed)
+- [x] Android project (`tauri android init`), tested on an emulator
+- [x] Saved login and sync key: encrypted with the Android Keystore
+- [x] Reminders: right time zone, exact alarms (asks once for "Alarms &
+      reminders")
+- [x] Downloads in Downloads/Academics, opened in the phone's apps and Files
+- [x] Signed `.apk` in the GitHub release (no store account needed)
+- [ ] Test on a real Android phone
 
 ## Your own assignments and exams (done, Dec 2026)
 
@@ -284,11 +286,12 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
       app key, which each university's admin registers.
 
 **Needed (about a day in total):**
-- [ ] **Security audit of the whole project** (ask Claude for it): Rust
-      commands and their checks, sign-in and auto-fill, saved logins
-      (Keychain, Credential Manager, Android Keystore), sync encryption
-      and the Supabase functions, downloads and file paths, the GitHub
-      workflow and its secrets, dependencies. Before publishing.
+- [x] **Security audit of the whole project** (Dec 2026): fixed in v0.22.0
+      (dependencies, safer file opening, database limits, page security
+      policy, login auto-fill, pinned workflow, no Android backups).
+- [ ] **Sync design follow-ups from the audit** (needs design): someone who
+      knows your Blackboard user id could create your vault first, and a
+      leaked database would allow offline password guessing.
 - [ ] Paid Apple Developer Program account (99 USD/year): App Store and
       TestFlight need it. Google Play: one-time 25 USD.
 - [x] Privacy policy in the app (About → Privacy policy, EN/ES) and in
