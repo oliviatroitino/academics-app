@@ -193,7 +193,8 @@ Cómo se mantiene privada:
 - El servidor es una pequeña base de datos de Supabase
   (`supabase/schema.sql`). Nunca recibe tu contraseña, tu nombre o tu
   identificador de Blackboard, ni tus entregas; solo un identificador y un
-  token codificados, y los datos cifrados.
+  token codificados, y los datos cifrados. El identificador sale de la misma
+  clave, así que sin tu contraseña nadie puede encontrar tu copia.
 - La clave derivada (nunca la contraseña) se guarda en el Llavero en el
   iPhone, en el Administrador de credenciales en Windows y en el Keystore en
   Android; en el Mac, solo

@@ -169,7 +169,8 @@ How it stays private:
   purpose; XChaCha20-Poly1305). The server only stores unreadable data.
 - The server is a small Supabase database (`supabase/schema.sql`). It never
   gets your password, your name or Blackboard id, or your deadlines; only a
-  scrambled id, a scrambled token, and the encrypted data.
+  scrambled id, a scrambled token, and the encrypted data. The id is made
+  from the same key, so nobody without your password can find your copy.
 - The derived key (never the password) is kept in the Keychain on the iPhone,
   the Credential Manager on Windows and the Keystore on Android; on the Mac only in memory, made
   again from your saved login. **Sign out** forgets it.

@@ -10,8 +10,11 @@
 //   - the first 32 encrypt the data (XChaCha20-Poly1305), on the device;
 //   - the last 32 are a token the server checks (it stores only its sha256),
 //     so only your devices can read or change your vault.
-// The vault's id is a sha256 of the Blackboard site and user id: the server
-// never learns who you are, nor your password, nor what's in the vault.
+// The vault's id is a sha256 of the encryption key, so only someone with your
+// password can find (or take) your vault, and the server never learns who you
+// are, nor your password, nor what's in the vault. Before v0.23.0 the id was
+// a sha256 of the Blackboard site and user id (`owner`): such vaults move to
+// the new id the first time a newer version syncs (sync_move).
 //
 // The derived key (never the password) is kept in the iPhone Keychain / Windows
 // Credential Manager / Android Keystore (secrets.rs), so sync keeps working
@@ -47,12 +50,18 @@ const ANDROID_SECRET: &str = "sync-key";
 /// One person's vault key, derived from their password.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultKey {
-    /// Which vault (hex sha256 of site + user id).
+    /// Which vault (hex sha256 of the key; see `key_vault_id`).
     pub vault_id: String,
     /// Encryption key (hex, 32 bytes).
     pub key: String,
     /// Token the server checks (hex, 32 bytes).
     pub token: String,
+    /// Whose it is (hex sha256 of site + user id; `owner_id`): tells apart
+    /// the keys of different Blackboard users on one device, and was the
+    /// vault id before v0.23.0. Empty in keys saved by older versions until
+    /// `normalize` fills it in.
+    #[serde(default)]
+    pub owner: String,
 }
 
 /// What the Keychain keeps: the current key, and the one before a password change.
@@ -62,9 +71,26 @@ pub struct StoredKeys {
     pub previous: Option<VaultKey>,
 }
 
-/// The vault id for a Blackboard site ("ucjc.blackboard.com") and user id.
-pub fn vault_id(host: &str, user_id: &str) -> String {
+/// Who a key belongs to: a Blackboard site ("ucjc.blackboard.com") and user id.
+/// This was the vault id before v0.23.0.
+pub fn owner_id(host: &str, user_id: &str) -> String {
     hex::encode(Sha256::digest(format!("academics-sync-id-v1|{host}|{user_id}")))
+}
+
+/// The vault id for an encryption key (hex): nobody can work it out without
+/// the key, which only comes from your password.
+fn key_vault_id(key: &str) -> String {
+    hex::encode(Sha256::digest(format!("academics-sync-id-v2|{key}")))
+}
+
+/// Keys saved by versions before v0.23.0 have the old vault id: keep that as
+/// the owner, and use the key's own vault id.
+fn normalize(mut key: VaultKey) -> VaultKey {
+    if key.owner.is_empty() {
+        key.owner = key.vault_id.clone();
+    }
+    key.vault_id = key_vault_id(&key.key);
+    key
 }
 
 /// Derives the vault key from the password. Takes about half a second.
@@ -76,10 +102,12 @@ pub fn derive_key(host: &str, user_id: &str, password: &str) -> Result<VaultKey,
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(password.as_bytes(), &salt[..16], &mut out)
         .map_err(|e| format!("couldn't derive the sync key: {e}"))?;
+    let key = hex::encode(&out[..32]);
     Ok(VaultKey {
-        vault_id: vault_id(host, user_id),
-        key: hex::encode(&out[..32]),
+        vault_id: key_vault_id(&key),
+        key,
         token: hex::encode(&out[32..]),
+        owner: owner_id(host, user_id),
     })
 }
 
@@ -148,6 +176,7 @@ pub fn load_keys() -> Option<StoredKeys> {
     let keys: Option<StoredKeys> = crate::secrets::get(ANDROID_SECRET).and_then(|json| serde_json::from_str(&json).ok());
     #[cfg(target_os = "macos")]
     let keys: Option<StoredKeys> = None;
+    let keys = keys.map(|k| StoredKeys { current: normalize(k.current), previous: k.previous.map(normalize) });
     set_cache(keys.clone());
     keys
 }
@@ -191,16 +220,63 @@ pub fn forget_keys() {
 }
 
 /// After deriving `new`: keep it, and keep the old key as `previous` when the
-/// password changed (same vault, different key), so the vault can be re-keyed.
+/// password changed (same person, different key), so the vault can move to
+/// the new key.
 pub fn remember_key(new: VaultKey) -> Result<(), String> {
     let previous = match load_keys() {
-        Some(old) if old.current.vault_id == new.vault_id && old.current != new => {
+        Some(old) if old.current.owner == new.owner && old.current != new => {
             Some(old.current)
         }
         Some(old) if old.current == new => old.previous,
         _ => None,
     };
     store_keys(&StoredKeys { current: new, previous })
+}
+
+// --- Old vaults --------------------------------------------------------------------
+//
+// Your data can still be in a vault the current key doesn't point to: the one
+// from before a password change (`previous`), or, from versions before
+// v0.23.0, the one at your `owner` id. A sync finds it, and either moves it to
+// the current key (sync_move) or, if the current vault exists too, merges it
+// in and deletes it (sync_absorb).
+
+/// The old vault the last pull found (until it's moved or absorbed).
+static OLD_VAULT: std::sync::Mutex<Option<VaultKey>> = std::sync::Mutex::new(None);
+/// Whether this launch already looked for a vault at the old `owner` id (once
+/// per launch: devices still on an older version may write there again).
+static OWNER_ID_CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Where your data may still be, other than the current vault: a VaultKey
+/// per place, with the key and token that open it. `all`: also the old
+/// `owner` id even if this launch already checked it (to delete everything).
+pub fn old_vaults(keys: &StoredKeys, all: bool) -> Vec<VaultKey> {
+    let mut places = Vec::new();
+    if let Some(previous) = &keys.previous {
+        places.push(previous.clone());
+    }
+    if all || !OWNER_ID_CHECKED.load(std::sync::atomic::Ordering::Relaxed) {
+        for key in std::iter::once(&keys.current).chain(keys.previous.as_ref()) {
+            places.push(VaultKey { vault_id: key.owner.clone(), ..key.clone() });
+        }
+    }
+    places
+}
+
+pub fn set_old_vault(old: Option<VaultKey>) {
+    if let Ok(mut slot) = OLD_VAULT.lock() {
+        *slot = old;
+    }
+}
+
+pub fn old_vault() -> Option<VaultKey> {
+    OLD_VAULT.lock().ok()?.clone()
+}
+
+/// No old vault left to find this launch (none was there, or it's moved).
+pub fn old_vaults_done() {
+    OWNER_ID_CHECKED.store(true, std::sync::atomic::Ordering::Relaxed);
+    set_old_vault(None);
 }
 
 // --- The server -------------------------------------------------------------------
@@ -249,18 +325,33 @@ pub async fn put(key: &VaultKey, data: &str, base_version: i64) -> Result<i64, S
     .ok_or_else(|| "sync server: unexpected answer".into())
 }
 
-/// Switches the vault from `old`'s token to `new`'s, saving data encrypted with `new`.
-pub async fn rekey(old: &VaultKey, new: &VaultKey, data: &str, base_version: i64) -> Result<i64, String> {
+/// Moves the vault (and its files) from `old` to `new`, saving data encrypted
+/// with `new`; returns the new version.
+pub async fn move_vault(old: &VaultKey, new: &VaultKey, data: &str, base_version: i64) -> Result<i64, String> {
     rpc(
-        "sync_rekey",
+        "sync_move",
         json!({
-            "p_id": new.vault_id, "p_old_token": old.token, "p_new_token": new.token,
+            "p_old_id": old.vault_id, "p_old_token": old.token,
+            "p_new_id": new.vault_id, "p_new_token": new.token,
             "p_data": data, "p_base_version": base_version
         }),
     )
     .await?
     .as_i64()
     .ok_or_else(|| "sync server: unexpected answer".into())
+}
+
+/// After `old`'s data was merged into `new`: moves its files and deletes it.
+pub async fn absorb(old: &VaultKey, new: &VaultKey) -> Result<(), String> {
+    rpc(
+        "sync_absorb",
+        json!({
+            "p_old_id": old.vault_id, "p_old_token": old.token,
+            "p_new_id": new.vault_id, "p_new_token": new.token
+        }),
+    )
+    .await
+    .map(|_| ())
 }
 
 /// Deletes the vault; true if there was one.
@@ -346,10 +437,24 @@ mod tests {
         let b = derive_key("ucjc.blackboard.com", "_123_1", "secret").unwrap();
         let c = derive_key("ucjc.blackboard.com", "_123_1", "other").unwrap();
         assert_eq!(a, b);
-        assert_eq!(a.vault_id, c.vault_id);
+        assert_eq!(a.owner, c.owner);
+        assert_ne!(a.vault_id, c.vault_id);
         assert_ne!(a.key, c.key);
         assert_ne!(a.token, c.token);
-        assert_ne!(a.vault_id, derive_key("ucjc.blackboard.com", "_124_1", "secret").unwrap().vault_id);
+        let d = derive_key("ucjc.blackboard.com", "_124_1", "secret").unwrap();
+        assert_ne!(a.owner, d.owner);
+        assert_ne!(a.vault_id, d.vault_id);
+    }
+
+    #[test]
+    fn keys_from_older_versions_get_the_new_vault_id() {
+        let new = derive_key("ucjc.blackboard.com", "_123_1", "secret").unwrap();
+        let old = VaultKey { vault_id: new.owner.clone(), owner: String::new(), ..new.clone() };
+        let json = serde_json::to_string(&StoredKeys { current: old, previous: None }).unwrap();
+        let json = json.replace(",\"owner\":\"\"", "");
+        assert!(!json.contains("owner"));
+        let loaded: StoredKeys = serde_json::from_str(&json).unwrap();
+        assert_eq!(normalize(loaded.current), new);
     }
 
     #[test]
