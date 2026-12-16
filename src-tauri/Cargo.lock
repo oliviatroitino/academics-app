@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "academics-app"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
