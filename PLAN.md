@@ -236,6 +236,8 @@ Each section is its own branch and PR.
       everywhere. Topics also list Blackboard files not on this device yet.
 - [ ] **Course grades on the course page:** see a course's grades (and
       what's still ungraded) in its own page (needs design).
+- [ ] **Academics (top left) goes home:** clicking or tapping the app's
+      name on any page (a course, Settings) brings you back to the home page.
 - [ ] **New grade in Updates opens that grade:** tapping a "new grade"
       update opens Blackboard on that grade (not just the course).
 - [ ] **Themes:** colour themes besides light and dark (Settings →
