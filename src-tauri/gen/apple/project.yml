@@ -59,8 +59,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.22.0
-        CFBundleVersion: "0.22.0"
+        CFBundleShortVersionString: 0.22.1
+        CFBundleVersion: "0.22.1"
     entitlements:
       path: academics-app_iOS/academics-app_iOS.entitlements
     scheme:
