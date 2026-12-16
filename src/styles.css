@@ -1,7 +1,91 @@
 /* --- Colours and base ------------------------------------------------------ */
 
+/* Titles: EB Garamond (SIL Open Font License, src/fonts/OFL-EB-Garamond.txt),
+   shipped with the app so it looks the same everywhere. Latin set: covers
+   English and Spanish. */
+@font-face {
+  font-family: "EB Garamond";
+  src: url("./fonts/eb-garamond-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("./fonts/eb-garamond-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("./fonts/eb-garamond-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Everything else: Source Sans 3 (SIL Open Font License,
+   src/fonts/OFL-Source-Sans-3.txt), a warm sans-serif that suits Garamond. */
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("./fonts/source-sans-3-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("./fonts/source-sans-3-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("./fonts/source-sans-3-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("./fonts/source-sans-3-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Names from Blackboard (deadlines, courses, updates): Source Serif 4 (SIL
+   Open Font License, src/fonts/OFL-Source-Serif-4.txt): they're often in
+   capitals, and Garamond's are too wide for them. */
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("./fonts/source-serif-4-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("./fonts/source-serif-4-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Themes (Settings → General → Theme), each with a light and a dark version.
+   Original: the system font, blue. Set on <html> as data-look; none means
+   Original. */
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --body-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--body-font);
   font-size: 15px;
   line-height: 1.45;
   color-scheme: light dark;
@@ -12,13 +96,15 @@
   --border: #e2e2e6;
   --hover: #f0f0f3;
   --accent: #0071e3;
+  /* Text on an accent background (buttons, badges). */
+  --on-accent: #ffffff;
   --overdue: #d70015;
   --today: #c76a00;
   --radius: 12px;
 }
 
 /* Dark: following the system (Appearance: System), or chosen (Dark).
-   Keep the two lists of colours the same. */
+   Keep the two lists of colours the same, in every theme. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1c1c1e;
@@ -44,6 +130,103 @@
   --accent: #0a84ff;
   --overdue: #ff453a;
   --today: #ff9f0a;
+}
+
+/* Burgundy: warm cream and burgundy; dark is the light version inverted
+   (dark burgundy, cream text, taupe accent). Titles in Garamond, names from
+   Blackboard in Source Serif 4, the rest in Source Sans 3. */
+:root[data-look="burgundy"] {
+  --body-font: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --heading-font: "EB Garamond", Georgia, "Times New Roman", serif;
+  --name-font: "Source Serif 4", Georgia, serif;
+  --bg: #f7f2ee;
+  --card-bg: #fffcfa;
+  --text: #2b1d1f;
+  --muted: #75656a;
+  --border: #e8dcd6;
+  --hover: #f2e9e4;
+  --accent: #7d1d35;
+  --on-accent: #fffcfa;
+  --overdue: #e0322c;
+  --today: #c76a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-look="burgundy"]:not([data-theme="light"]) {
+    --bg: #2a1519;
+    --card-bg: #3a1f25;
+    --text: #f7f2ee;
+    --muted: #c9b3b5;
+    --border: #4d2c33;
+    --hover: #45262d;
+    --accent: #cdbfb2;
+    --on-accent: #3a1a22;
+    --overdue: #ff6b5e;
+    --today: #ffb44d;
+  }
+}
+
+:root[data-look="burgundy"][data-theme="dark"] {
+  --bg: #2a1519;
+  --card-bg: #3a1f25;
+  --text: #f7f2ee;
+  --muted: #c9b3b5;
+  --border: #4d2c33;
+  --hover: #45262d;
+  --accent: #cdbfb2;
+  --on-accent: #3a1a22;
+  --overdue: #ff6b5e;
+  --today: #ffb44d;
+}
+
+:root[data-look="burgundy"] h1,
+:root[data-look="burgundy"] h2,
+:root[data-look="burgundy"] h3,
+:root[data-look="burgundy"] h4 {
+  font-family: var(--heading-font);
+  font-weight: 600;
+}
+
+:root[data-look="burgundy"] .calendar-title {
+  font-family: var(--heading-font);
+  font-size: 1.1em;
+}
+
+:root[data-look="burgundy"] .update .title,
+:root[data-look="burgundy"] .assignment .title {
+  font-family: var(--name-font);
+  font-size: 0.98em;
+}
+
+:root[data-look="burgundy"] .course-entry .name,
+:root[data-look="burgundy"] .chip {
+  font-family: var(--name-font);
+}
+
+/* Card titles: bigger, in the accent colour. */
+:root[data-look="burgundy"] .card h2 {
+  font-size: 1.25rem;
+  color: var(--accent);
+}
+
+/* Small labels (Overdue, Today…) stay in the body font. */
+:root[data-look="burgundy"] .group-heading {
+  font-family: var(--body-font);
+}
+
+/* The line under the app's name, in the title font's italics. */
+:root[data-look="burgundy"] .subtitle {
+  font-family: var(--heading-font);
+  font-style: italic;
+  font-size: 1.1em;
+}
+
+/* Buttons and fields don't take the page's font by themselves. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 :root[data-theme="light"] {
@@ -1080,7 +1263,7 @@ button {
   border-radius: 8px;
   border: none;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   font-size: 0.9rem;
   cursor: pointer;
 }
@@ -1622,7 +1805,7 @@ html.phone .assignment.compact .due-short {
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 0.75rem;
   font-weight: 600;
   vertical-align: middle;
@@ -1756,7 +1939,7 @@ html.phone .assignment.compact .due-short {
 
 .view-switch button.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .calendar-nav {
@@ -2109,7 +2292,7 @@ html.phone .assignment.compact .due-short {
 
 .mini-day.chosen {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* --- Phones and narrow windows ------------------------------------------------- */

@@ -277,6 +277,8 @@ interface Settings {
   download_folder: string | null;
   /** Light or dark, or as the system is. Per device. */
   appearance: Appearance;
+  /** Colours and fonts (Original, Burgundy…). Per device. */
+  look: Look;
   /** Computers: the university's login page(s), learned from a sign-in on
    *  this Blackboard site; the saved login is only filled there (and on
    *  Blackboard itself). Per device. */
@@ -295,6 +297,9 @@ interface Settings {
 }
 
 type Appearance = "system" | "light" | "dark";
+
+type Look = "original" | "burgundy";
+const LOOKS: Look[] = ["original", "burgundy"];
 
 type CardName = "upcoming" | "updates" | "courses";
 const CARD_NAMES: CardName[] = ["upcoming", "updates", "courses"];
@@ -386,6 +391,30 @@ function applyAppearance(appearance: Appearance): void {
   if (early === "light" || early === "dark") document.documentElement.dataset.theme = early;
 }
 
+// Settings → General → Theme. Also kept in localStorage, like Appearance.
+const LOOK_KEY = "look";
+
+function applyLook(look: Look): void {
+  if (look === "original") delete document.documentElement.dataset.look;
+  else document.documentElement.dataset.look = look;
+  localStorage.setItem(LOOK_KEY, look);
+}
+
+{
+  const early = localStorage.getItem(LOOK_KEY) as Look | null;
+  if (early && early !== "original" && LOOKS.includes(early)) document.documentElement.dataset.look = early;
+}
+
+const lookInputs = document.querySelectorAll<HTMLInputElement>('input[name="look"]');
+for (const input of lookInputs) {
+  input.addEventListener("change", async () => {
+    if (!input.checked) return;
+    config.settings.look = input.value as Look;
+    applyLook(config.settings.look);
+    await saveConfig();
+  });
+}
+
 const appearanceInputs = document.querySelectorAll<HTMLInputElement>('input[name="appearance"]');
 for (const input of appearanceInputs) {
   input.addEventListener("change", async () => {
@@ -403,6 +432,7 @@ function defaultSettings(): Settings {
     sync_enabled: true,
     download_folder: null,
     appearance: "system",
+    look: "original",
     login_pages: null,
     reminders: defaultReminders(),
     card_order: [...CARD_NAMES],
@@ -900,6 +930,8 @@ async function loadConfig(): Promise<void> {
   if (!config.profiles || typeof config.profiles !== "object") config.profiles = {};
   if (!["system", "light", "dark"].includes(config.settings.appearance)) config.settings.appearance = "system";
   applyAppearance(config.settings.appearance);
+  if (!LOOKS.includes(config.settings.look)) config.settings.look = "original";
+  applyLook(config.settings.look);
   // Set up before the address had to be typed in: that was UCJC's.
   if (!config.blackboard_url && !config.ics_url && config.courses.length > 0) {
     config.blackboard_url = UCJC_BLACKBOARD_URL;
@@ -1407,6 +1439,7 @@ function fillSettings(): void {
   renderOtherAccounts();
   void renderDownloadFolder();
   for (const input of appearanceInputs) input.checked = input.value === config.settings.appearance;
+  for (const input of lookInputs) input.checked = input.value === config.settings.look;
   renderLoginPages();
 }
 
