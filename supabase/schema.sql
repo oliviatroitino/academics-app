@@ -278,3 +278,67 @@ revoke all on function public.sync_file_delete(text, text, text) from public, au
 grant execute on function public.sync_file_put(text, text, text, text) to anon;
 grant execute on function public.sync_file_get(text, text, text) to anon;
 grant execute on function public.sync_file_delete(text, text, text) to anon;
+
+
+-- Moving a vault to a new id (v0.23.0 on). A vault's id now comes from the
+-- key made from your password, so nobody without it can find or take your
+-- vault. Used when a vault moves from its old id (from the Blackboard site
+-- and user id), and after a password change (new key, new id). Its files go
+-- with it, and the old row is deleted, all in one step.
+-- Errors: WRONG_KEY (old token), CONFLICT (version changed, or a vault is
+-- already there: read again; the app then merges the two with sync_absorb).
+create or replace function public.sync_move(
+  p_old_id text, p_old_token text, p_new_id text, p_new_token text, p_data text, p_base_version bigint
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.sync_vaults;
+begin
+  select * into v from public.sync_vaults where id = p_old_id for update;
+  if not found or v.verifier <> public.sync_hash(p_old_token) then
+    raise exception 'WRONG_KEY';
+  end if;
+  if v.version <> p_base_version or exists (select 1 from public.sync_vaults where id = p_new_id) then
+    raise exception 'CONFLICT';
+  end if;
+  insert into public.sync_vaults (id, verifier, data, version)
+  values (p_new_id, public.sync_hash(p_new_token), p_data, v.version + 1);
+  update public.sync_files set vault_id = p_new_id where vault_id = p_old_id;
+  delete from public.sync_vaults where id = p_old_id;
+  return v.version + 1;
+end;
+$$;
+
+-- When both an old vault and the new one exist (a device on an older version
+-- kept writing to the old id): after the app merged the old data into the
+-- new vault, this moves the old vault's files over and deletes it.
+-- Errors: WRONG_KEY (either token).
+create or replace function public.sync_absorb(p_old_id text, p_old_token text, p_new_id text, p_new_token text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.sync_vaults;
+begin
+  select * into v from public.sync_vaults where id = p_old_id for update;
+  if not found or v.verifier <> public.sync_hash(p_old_token) then
+    raise exception 'WRONG_KEY';
+  end if;
+  perform public.sync_check(p_new_id, p_new_token);
+  update public.sync_files set vault_id = p_new_id
+   where vault_id = p_old_id
+     and file_id not in (select file_id from public.sync_files where vault_id = p_new_id);
+  delete from public.sync_vaults where id = p_old_id;
+end;
+$$;
+
+revoke all on function public.sync_move(text, text, text, text, text, bigint) from public, authenticated;
+revoke all on function public.sync_absorb(text, text, text, text) from public, authenticated;
+grant execute on function public.sync_move(text, text, text, text, text, bigint) to anon;
+grant execute on function public.sync_absorb(text, text, text, text) to anon;

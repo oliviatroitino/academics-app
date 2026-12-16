@@ -1,10 +1,10 @@
 # Academics: privacy policy
 
-Last updated: 10 December 2026. Academics is an independent app made by a student. It isn't made by, or affiliated with, Blackboard, Anthology or any university.
+Last updated: 16 December 2026. Academics is an independent app made by a student. It isn't made by, or affiliated with, Blackboard, Anthology or any university.
 
 ## Your Blackboard login
 
-The app signs in to your university's Blackboard as you. If you tick Remember, your username and password are saved in this device's secure storage (the Keychain on Apple devices, Credential Manager on Windows) and are only ever sent to your university's own login page. They never reach the developer or the sync server.
+The app signs in to your university's Blackboard as you. If you tick Remember, your username and password are saved in this device's secure storage (the Keychain on Apple devices, Credential Manager on Windows, the Keystore on Android) and are only ever sent to your university's own login page. They never reach the developer or the sync server.
 
 ## Your courses and deadlines
 
@@ -12,7 +12,7 @@ Courses, deadlines, announcements, topics and files are read directly from your 
 
 ## Sync between your devices
 
-If sync is on (Settings → Sync), a copy of what syncs (see What syncs) is encrypted on your device with a key made from your Blackboard password, then stored on a database hosted by Supabase. The server only sees encrypted data and an identifier it can't link to you; neither the developer nor Supabase can read it. Your password, your calendar link and your files are never synced. The copy is kept until you delete it: Settings → Sync → Delete synced data deletes it and turns sync off on that device.
+If sync is on (Settings → Sync), a copy of what syncs (see What syncs) is encrypted on your device with a key made from your Blackboard password, then stored on a database hosted by Supabase. The server only sees encrypted data and an identifier it can't link to you; neither the developer nor Supabase can read it. Files you attach to a topic sync the same way, each encrypted with its own key; your password, your calendar link and the files you download from Blackboard are never synced. Because the key comes from your Blackboard password, a strong password also keeps your synced data safe: someone who got a copy of the database could only read it by guessing that password. The copy is kept until you delete it: Settings → Sync → Delete synced data deletes it and turns sync off on that device.
 
 ## Nothing else
 

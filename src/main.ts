@@ -951,7 +951,10 @@ document.addEventListener("click", (e) => {
 interface SyncPulled {
   data: string;
   version: number;
+  /** The data is from an old vault: saving it moves it to the current one. */
   rekey: boolean;
+  /** An old vault's data next to the current one: merge it in, then drop it. */
+  extra: string | null;
 }
 
 /** The latest sync status, also shown in Settings → Sync. */
@@ -1242,9 +1245,11 @@ async function syncDevices(reason: SyncReason): Promise<void> {
       const local = captureLocal(config.sync?.doc ?? emptyDoc(), localSyncable());
       const pulled = await invoke<SyncPulled | null>("sync_pull");
       const remote = pulled ? parseDoc(pulled.data) : null;
-      const merged = remote ? mergeDocs(local, remote) : local;
+      const extra = pulled?.extra ? parseDoc(pulled.extra) : null;
+      let merged = remote ? mergeDocs(local, remote) : local;
+      if (extra) merged = mergeDocs(merged, extra);
       let version = pulled?.version ?? 0;
-      const sending = !remote || pulled?.rekey || JSON.stringify(merged) !== JSON.stringify(remote);
+      const sending = !remote || pulled?.rekey || extra !== null || JSON.stringify(merged) !== JSON.stringify(remote);
       if (sending) {
         try {
           version = await invoke<number>("sync_push", {
@@ -1256,6 +1261,8 @@ async function syncDevices(reason: SyncReason): Promise<void> {
           if (String(err) === "CONFLICT") continue;
           throw err;
         }
+        // The old vault's data is in now: its files move over and it goes.
+        if (extra) await invoke("sync_drop_extra");
       }
       // Changes made here while this sync was talking to the server (a delete,
       // a Done…) aren't in `merged`: keep them (stamped now, so they win), and
@@ -1586,8 +1593,9 @@ document.querySelector("#dev-start-fresh")!.addEventListener("click", async () =
       const version = await invoke<number>("sync_push", {
         data: JSON.stringify(doc),
         baseVersion: pulled?.version ?? 0,
-        rekey: false,
+        rekey: pulled?.rekey ?? false,
       });
+      if (pulled?.extra) await invoke("sync_drop_extra");
       sync = { doc, version };
     } catch (err) {
       devStatus.textContent = String(err);

@@ -1033,8 +1033,8 @@ fn topic_attach(app: AppHandle, course_name: String, subfolders: Vec<String>, pa
 /// The most a synced topic file can be: bigger ones stay on their device.
 const TOPIC_SYNC_MAX_BYTES: u64 = 10 * 1024 * 1024;
 
-/// Runs a sync server call with the current key, or the one from before a
-/// password change if the vault still uses that.
+/// Runs a sync server call with the current vault, or the old one the last
+/// sync found if your data hasn't moved from it yet.
 async fn with_vault_key<T, F, Fut>(call: F) -> Result<T, String>
 where
     F: Fn(sync::VaultKey) -> Fut,
@@ -1042,8 +1042,8 @@ where
 {
     let keys = sync::load_keys().ok_or("NO_KEY")?;
     match call(keys.current.clone()).await {
-        Err(e) if e == "WRONG_KEY" => match keys.previous {
-            Some(previous) => call(previous).await,
+        Err(e) if e == "WRONG_KEY" || e == "NO_VAULT" => match sync::old_vault() {
+            Some(old) => call(old).await,
             None => Err(e),
         },
         other => other,
@@ -1989,7 +1989,7 @@ async fn sync_unlock(app: AppHandle, base_url: String, password: Option<String>)
             Ok(true)
         }
         None => match sync::load_keys() {
-            Some(keys) if keys.current.vault_id == sync::vault_id(&host, &user_id) => Ok(true),
+            Some(keys) if keys.current.owner == sync::owner_id(&host, &user_id) => Ok(true),
             Some(_) => {
                 sync::forget_keys(); // someone else's
                 Ok(false)
@@ -2004,47 +2004,84 @@ pub struct SyncPulled {
     /// The decrypted data (JSON text, made by the frontend).
     pub data: String,
     pub version: i64,
-    /// Encrypted with the key from before a password change: save it re-keyed.
+    /// The data is from an old vault (before a password change, or from a
+    /// version before v0.23.0): save it with `rekey` to move it over.
     pub rekey: bool,
+    /// An old vault's data, found next to the current one: merge it in, save,
+    /// then call `sync_drop_extra`.
+    pub extra: Option<String>,
 }
 
-/// Reads and decrypts your vault, or None if there's none yet.
+/// Reads and decrypts your vault, or None if there's none yet. Also finds your
+/// data in an old vault (see sync.rs, "Old vaults").
 /// Errors: NO_KEY (sign in with your password first), WRONG_KEY.
 #[tauri::command]
 async fn sync_pull() -> Result<Option<SyncPulled>, String> {
     let keys = sync::load_keys().ok_or("NO_KEY")?;
-    match sync::get(&keys.current).await {
-        Ok(None) => Ok(None),
-        Ok(Some((data, version))) => Ok(Some(SyncPulled {
+    let current = sync::get(&keys.current).await?;
+    let mut old = None;
+    for place in sync::old_vaults(&keys, false) {
+        match sync::get(&place).await {
+            Ok(Some(found)) => {
+                old = Some((place, found));
+                break;
+            }
+            Ok(None) => {}
+            Err(e) if e == "WRONG_KEY" => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let Some((place, (old_data, old_version))) = old else {
+        sync::old_vaults_done();
+        if keys.previous.is_some() {
+            // Nothing left under the old password's key.
+            sync::store_keys(&sync::StoredKeys { current: keys.current.clone(), previous: None })?;
+        }
+        return Ok(current
+            .map(|(data, version)| -> Result<SyncPulled, String> {
+                Ok(SyncPulled { data: sync::decrypt(&keys.current, &data)?, version, rekey: false, extra: None })
+            })
+            .transpose()?);
+    };
+    let old_text = sync::decrypt(&place, &old_data)?;
+    sync::set_old_vault(Some(place));
+    Ok(Some(match current {
+        None => SyncPulled { data: old_text, version: old_version, rekey: true, extra: None },
+        Some((data, version)) => SyncPulled {
             data: sync::decrypt(&keys.current, &data)?,
             version,
             rekey: false,
-        })),
-        Err(e) if e == "WRONG_KEY" => {
-            // Set up with the password from before a change? Read it with that key.
-            let previous = keys.previous.ok_or("WRONG_KEY")?;
-            let (data, version) = sync::get(&previous).await?.ok_or("WRONG_KEY")?;
-            Ok(Some(SyncPulled { data: sync::decrypt(&previous, &data)?, version, rekey: true }))
-        }
-        Err(e) => Err(e),
-    }
+            extra: Some(old_text),
+        },
+    }))
 }
 
-/// Encrypts and saves your vault on top of `base_version` (0 if new); returns
-/// the new version. `rekey`: switch the vault to the current password's key.
+/// Encrypts and saves the merged data, based on `base_version`; returns
+/// the new version. `rekey`: move the old vault the last pull found to the
+/// current key at the same time.
 /// Errors: NO_KEY, WRONG_KEY, CONFLICT (pull, merge and try again).
 #[tauri::command]
 async fn sync_push(data: String, base_version: i64, rekey: bool) -> Result<i64, String> {
     let keys = sync::load_keys().ok_or("NO_KEY")?;
     let sealed = sync::encrypt(&keys.current, &data)?;
-    match (rekey, &keys.previous) {
-        (true, Some(previous)) => {
-            let version = sync::rekey(previous, &keys.current, &sealed, base_version).await?;
-            sync::store_keys(&sync::StoredKeys { current: keys.current.clone(), previous: None })?;
-            Ok(version)
-        }
-        _ => sync::put(&keys.current, &sealed, base_version).await,
+    if !rekey {
+        return sync::put(&keys.current, &sealed, base_version).await;
     }
+    let old = sync::old_vault().ok_or("CONFLICT")?;
+    let version = sync::move_vault(&old, &keys.current, &sealed, base_version).await?;
+    sync::old_vaults_done();
+    Ok(version)
+}
+
+/// After the old vault's data (`extra`) was merged in and saved: moves its
+/// files to the current vault and deletes it.
+#[tauri::command]
+async fn sync_drop_extra() -> Result<(), String> {
+    let keys = sync::load_keys().ok_or("NO_KEY")?;
+    let Some(old) = sync::old_vault() else { return Ok(()) };
+    sync::absorb(&old, &keys.current).await?;
+    sync::old_vaults_done();
+    Ok(())
 }
 
 /// Deletes your encrypted copy on the sync server (Settings → Sync). True if
@@ -2052,14 +2089,15 @@ async fn sync_push(data: String, base_version: i64, rekey: bool) -> Result<i64, 
 #[tauri::command]
 async fn sync_delete() -> Result<bool, String> {
     let keys = sync::load_keys().ok_or("NO_KEY")?;
-    match sync::delete(&keys.current).await {
-        // Set up with the password from before a change: that key opens it.
-        Err(e) if e == "WRONG_KEY" => match &keys.previous {
-            Some(previous) => sync::delete(previous).await,
-            None => Err(e),
-        },
-        other => other,
+    let mut deleted = sync::delete(&keys.current).await?;
+    // Old vaults too (before a password change, or from older versions).
+    for place in sync::old_vaults(&keys, true) {
+        if let Ok(true) = sync::delete(&place).await {
+            deleted = true;
+        }
     }
+    sync::old_vaults_done();
+    Ok(deleted)
 }
 
 // --- Signing in on phones -------------------------------------------------------
@@ -2900,6 +2938,7 @@ pub fn run() {
             topic_unsync,
             blackboard_sign_in_pages,
             exact_alarms,
+            sync_drop_extra,
             set_tray_labels
         ])
         .build(tauri::generate_context!())
