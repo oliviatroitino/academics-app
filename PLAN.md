@@ -289,9 +289,7 @@ ships as GitHub releases (Mac, Windows) and is installed on iPhones by hand.
 - [x] **Security audit of the whole project** (Dec 2026): fixed in v0.22.0
       (dependencies, safer file opening, database limits, page security
       policy, login auto-fill, pinned workflow, no Android backups).
-- [ ] **Sync design follow-ups from the audit** (needs design): someone who
-      knows your Blackboard user id could create your vault first, and a
-      leaked database would allow offline password guessing.
+- [ ] **Sync design follow-ups from the audit** (needs design).
 - [ ] Paid Apple Developer Program account (99 USD/year): App Store and
       TestFlight need it. Google Play: one-time 25 USD.
 - [x] Privacy policy in the app (About → Privacy policy, EN/ES) and in
